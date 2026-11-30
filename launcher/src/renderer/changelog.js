@@ -1,6 +1,17 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.31.3",
+    "date": "30 Nov 2026",
+    "changes": [
+      "Slime Client is now on GitHub: the source code is public, so everyone can see what it does - github.com/Schleimmc/slime-client",
+      "Wardrobe: new hats, back items (swords, rifle, Clock of Time) and death effects now show their real look on the cards",
+      "Lucky Wheel shield: the whole wheel shows on its card now",
+      "Crash reports you send can now get an answer from us - it pops up in the launcher",
+      "New players pick New or Legacy sounds after the tour, with a quick preview of each"
+    ]
+  },
+  {
     "version": "2.31.2",
     "date": "29 Nov 2026",
     "changes": [
