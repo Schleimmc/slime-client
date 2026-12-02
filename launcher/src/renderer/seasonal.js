@@ -314,7 +314,7 @@
 
   // Owner tools → "Holiday launcher test": only on the owner's PC (the owner card is hidden for everyone else, and the
   // saved choice is only used where the owner has signed in), kept over restarts so the real start jingle plays
-  const ownerPc = () => { try { return localStorage.getItem('slime-owner-pc') === '1'; } catch { return false; } };
+  const ownerPc = () => { try { return localStorage.getItem('slime-owner-pc') === '1' || localStorage.getItem('slime-mod-pc') === '1'; } catch { return false; } }; // 2.33: moderators too
   const savedTest = () => { try { return ownerPc() ? localStorage.getItem('slime-season-test') || null : null; } catch { return null; } };
   function ownerTest() {
     const box = $('#season-test');

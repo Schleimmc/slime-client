@@ -2519,6 +2519,39 @@ async function restoreOwnerCosmetics() {
   dressHome();
   renderWardrobe();
 }
+// 2.33: "Start over" plays the first start of a brand-new player (everything after the sign-in): the start animation,
+// the first daily bonus, the welcome card and client tour, the sound picker and the offer to import another client's
+// settings. Those answers are launcher settings, so the owner's / moderator's own are kept and put back afterwards.
+const FIRST_KEYS = ['clientTour', 'soundPicked', 'soundStyle', 'clientImportOffered'];
+const FIRST_KEEP = 'slime.ownerFirstRun';
+async function restoreOwnerFirstRun() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(FIRST_KEEP) || 'null'); } catch {}
+  if (!saved) return;
+  try { localStorage.removeItem(FIRST_KEEP); } catch {}
+  document.querySelectorAll('.ctour, .ctour-offer, .snd-pick, .imp-offer').forEach((el) => el.remove());
+  await saveSettings(saved);
+  soundUi(state.settings);
+}
+async function replayFirstStart(a) {
+  try {
+    if (!localStorage.getItem(FIRST_KEEP)) {
+      localStorage.setItem(FIRST_KEEP, JSON.stringify(Object.fromEntries(FIRST_KEYS.map((k) => [k, state.settings[k] === undefined ? (k === 'soundStyle' ? 'new' : k === 'clientTour' ? 'old' : false) : state.settings[k]]))));
+    }
+  } catch {}
+  await saveSettings({ clientTour: 'new', soundPicked: false, soundStyle: 'new', clientImportOffered: false });
+  soundUi(state.settings);
+  if (window.TOUR && TOUR.reset) TOUR.reset();
+  go('home');
+  if (window.StartIntro) { try { await StartIntro.preview(state.settings.startIntro === 'off' ? 'core' : (state.settings.startIntro || 'core')); } catch {} }
+  if (!(state.account && state.account.test)) return; // switched back meanwhile
+  // the same order as enterApp: daily bonus, gifts, new quests, then the tour; the import offer waits for all of it
+  if (a.dailyBonus) setTimeout(() => (window.R ? R.streakPopup(a.dailyBonus, showReceivedGifts) : celebrateDaily(a.dailyBonus, showReceivedGifts)), 700);
+  else setTimeout(showReceivedGifts, 900);
+  setTimeout(checkNewQuests, a.dailyBonus ? 7000 : 2600);
+  if (window.TOUR) setTimeout(() => TOUR.maybeOffer(state.settings), a.dailyBonus ? 9000 : 4000);
+  if (window.ClientImport && ClientImport.arm) ClientImport.arm();
+}
 async function setTestAccount(on, reset) {
   const btn = on ? $('#test-on-btn') : $('#test-off-btn');
   btn.classList.add('loading'); btn.disabled = true;
@@ -2536,10 +2569,11 @@ async function setTestAccount(on, reset) {
       dressHome();
       go('home');
       toast(reset ? `Test account started over – you are ${a.user.name}, a brand-new player` : `You are ${a.user.name} now – Slime Client as a normal player sees it`);
+      if (reset) replayFirstStart(a);
     } else {
       state.account = await api.account.testAccount(false);
       renderAccount(); // puts your own outfit back
-      toast('Back to your owner account');
+      toast(state.account.user && state.account.user.moderator ? 'Back to your moderator account' : 'Back to your owner account');
     }
   } catch (e) {
     if (on && !(state.account && state.account.test)) { try { localStorage.removeItem(TEST_KEEP); } catch {} }
@@ -2588,7 +2622,7 @@ function renderAccount() {
     ? `<span class="rank-pill ${plus ? 'plus' : ''}">${plus ? '★ Slime+' : 'Member'}</span> &nbsp;${pts(u.points)} Slimepoints`
     : 'Microsoft account';
   $('#server-status').textContent = a.offline ? 'Offline edition – every cosmetic unlocked, owner rights on this PC'
-    : a.online ? `Connected${u && u.owner ? ' · you are the owner' : ''}`
+    : a.online ? `Connected${u && u.owner ? ' · you are the owner' : u && u.moderator ? ' · you are a moderator' : ''}`
       : a.error ? a.error : 'Accounts, Slimepoints and cosmetics other players see.';
   if (a.offline) {
     $('#stat-points').textContent = '∞';
@@ -2597,7 +2631,13 @@ function renderAccount() {
     $('#owner-card .sc-head p').textContent = "You have the owner's rights on this PC – there is no one to give things to in the offline edition.";
   }
   $('#server-status').style.color = a.online ? 'var(--accent)' : a.error ? '#ffb86b' : '';
-  $('#owner-card').classList.toggle('hidden', !(u && u.owner && a.online));
+  // 2.33: moderators see the owner card too, but only the tools marked mod-ok
+  const modNow = Boolean(u && u.moderator && !u.owner && !a.test && a.online);
+  $('#owner-card').classList.toggle('hidden', !(u && (u.owner || modNow) && a.online));
+  $$('#owner-card > :not(.sc-head)').forEach((el) => el.classList.toggle('mod-hide', modNow && !el.classList.contains('mod-ok')));
+  $('#owner-card .sc-head h3').textContent = modNow ? 'Moderator tools' : 'Owner tools';
+  if (!a.offline) $('#owner-card .sc-head p').textContent = modNow ? 'Tools the owner gave you as a moderator.' : 'Give Slimepoints or Slime+ to any player who has used Slime Client.';
+  if (modNow) { try { localStorage.setItem('slime-mod-pc', '1'); } catch {} }
   // the Slime server address and the crash reports are for the owner only; a PC the owner signed in on keeps the
   // server card (so the address can still be fixed while the server is unreachable)
   if (u && u.owner && !a.test) { try { localStorage.setItem('slime-owner-pc', '1'); } catch {} }
@@ -2605,14 +2645,15 @@ function renderAccount() {
   try { ownerPc = localStorage.getItem('slime-owner-pc') === '1'; } catch {}
   const ownerNow = Boolean(u && u.owner && !a.test);
   $('#server-card').classList.toggle('hidden', !(ownerNow || a.offline || (ownerPc && !a.online)));
-  if (!(ownerNow && a.online)) $('#crash-card').classList.add('hidden');
+  if (!((ownerNow || modNow) && a.online)) $('#crash-card').classList.add('hidden');
   // the owner's test account: a banner to switch back (the owner tools are hidden while you are a normal player)
   $('#test-banner').classList.toggle('hidden', !a.test);
   if (a.test && u) $('#test-banner-name').textContent = u.name;
-  if (!a.test) restoreOwnerCosmetics();
+  if (!a.test) { restoreOwnerCosmetics(); restoreOwnerFirstRun(); }
   // the Discord Application ID is built in; only the owner sees the field to change it
   $('#discord-id-row').classList.toggle('hidden', !(u && u.owner));
-  if (u && u.owner) { fillOwnerGifts(); fillRewardTests(); }
+  if (u && u.owner) { fillOwnerGifts(); fillRewardTests(); fillModerators(); }
+  else if (u && u.moderator) fillRewardTests();
   $('#shop-offline').classList.toggle('hidden', Boolean(a.online));
   syncLauncherTheme();
   if (a.error) $('#shop-offline-msg').textContent = `${a.error} Check the server address in Settings.`;
@@ -2622,7 +2663,7 @@ function renderAccount() {
   // 2.26.7: the big hover show only when you can really afford it
   $('#plus-buy').classList.toggle('afford', Boolean(!plus && u && a.online && u.points >= (u.plusPrice || state.catalog.plusPrice || 5000)));
   if (window.PlusUI) window.PlusUI.earnRow(plus);
-  if (u && u.owner && a.online) {
+  if (u && (u.owner || u.moderator) && a.online) {
     const n = (u.pendingCapes != null ? u.pendingCapes : null);
     $('#ocapes-count').textContent = n ? `${n} waiting` : '';
     const mob = $('#omob-list');
@@ -3285,6 +3326,8 @@ const BADGES = [
   // 2.25: played 500 / 1,000 hours with Slime Client
   { id: 'hours500', name: '500 Hours', sub: 'Played 500 hours with Slime Client', frames: 48, ms: 60, hours: 500 },
   { id: 'hours1000', name: '1000 Hours', sub: 'Played 1,000 hours with Slime Client', frames: 64, ms: 50, hours: 1000 },
+  // 2.33: given and taken by the owner
+  { id: 'moderator', name: 'Moderator', sub: 'Slime Client moderators', frames: 40, ms: 60 },
   { id: 'owner', name: 'Owner', sub: 'The owner of Slime Client', frames: 64, ms: 50 },
 ];
 const badgeDef = (id) => BADGES.find((b) => b.id === id) || BADGES[0];
@@ -3333,7 +3376,7 @@ function renderBadges() {
     card.append(badgeEl(document.createElement('span'), d.id));
     $('span', card).classList.add('huge');
     const col = d.collector && ((u && u.collections) || []).find((c) => c.rarity === d.collector);
-    const how = d.id === 'plus' ? 'Get Slime+' : d.id === 'owner' ? 'Only the owner' : col ? `${col.owned} / ${col.total} owned` : d.collector ? 'Own every one of that rarity'
+    const how = d.id === 'plus' ? 'Get Slime+' : d.id === 'owner' ? 'Only the owner' : d.id === 'moderator' ? 'Made moderator by the owner' : col ? `${col.owned} / ${col.total} owned` : d.collector ? 'Own every one of that rarity'
       : d.points ? `${pts(Math.min((u && u.points) || 0, d.points))} / ${pts(d.points)} Slimepoints`
       : d.hours ? `${pts(Math.min(Math.floor((((u && u.play && u.play.total) || 0)) / 3600000), d.hours))} / ${pts(d.hours)} hours played` : 'Given by the owner';
     card.insertAdjacentHTML('beforeend', `<b>${esc(d.name)}</b><small>${has ? esc(d.sub) : how}</small>`);
@@ -3885,6 +3928,45 @@ async function ownerBadge(on) {
 }
 $('#obadge-give').addEventListener('click', () => ownerBadge(true));
 $('#obadge-take').addEventListener('click', () => ownerBadge(false));
+// 2.33 owner: moderators – given and taken by Minecraft name; the server takes the Moderator badge away with it
+let modsLoaded = false;
+function drawModerators(list) {
+  const box = $('#omod-list');
+  box.innerHTML = list.length ? '' : '<span class="hint">No moderators yet.</span>';
+  for (const m of list) {
+    const chip = document.createElement('span');
+    chip.className = 'omod';
+    chip.innerHTML = '<i class="badge-icon"></i><span></span><button title="Take moderator away">✕</button>';
+    badgeEl($('i', chip), 'moderator');
+    $('span', chip).textContent = m.name;
+    $('button', chip).addEventListener('click', () => setModerator(m.name, false));
+    box.append(chip);
+  }
+}
+async function fillModerators(force) {
+  if (modsLoaded && !force) return;
+  modsLoaded = true;
+  try { drawModerators((await api.account.request('GET', '/api/admin/moderators')).result.moderators || []); }
+  catch (e) { modsLoaded = false; $('#omod-list').innerHTML = `<span class="hint">${/out of date|not found|404/i.test(String(e.message)) ? 'Your Slime server is too old for moderators – update the server.' : esc(cleanError(e))}</span>`; }
+}
+async function setModerator(name, on) {
+  name = String(name || '').trim();
+  if (!name) return toast('Enter a Minecraft name', 'error');
+  if (!on) {
+    const ok = await askChoice({ title: `Take moderator from ${name}?`, text: `${name} loses the moderator tools and the Moderator badge.`, icon: ICON_WARN, warn: true,
+      choices: [{ value: 'no', label: 'Keep' }, { value: 'yes', label: 'Take away', primary: true }] });
+    if (ok !== 'yes') return;
+  }
+  try {
+    const r = (await api.account.request('POST', '/api/admin/moderators', { name, on })).result;
+    drawModerators(r.moderators || []);
+    $('#omod-name').value = '';
+    toast(on ? `${r.name} is a moderator now` : `${r.name} is no longer a moderator – badge taken away`, 'ok');
+  } catch (e) { toast(cleanError(e), 'error'); }
+}
+$('#omod-give').addEventListener('click', () => setModerator($('#omod-name').value, true));
+$('#omod-take').addEventListener('click', () => setModerator($('#omod-name').value, false));
+$('#omod-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') setModerator($('#omod-name').value, true); });
 // owner: servers where Mob Health may show
 $('#omob-save').addEventListener('click', async () => {
   const servers = $('#omob-list').value.split(/[\s,;]+/).filter(Boolean);
@@ -3911,19 +3993,22 @@ async function openOwnerCapes() {
   const list = $('#ocapes-list');
   list.innerHTML = '<p class="cape-hint">Loading…</p>';
   let reqs;
-  try { reqs = (await api.account.adminCapes()).requests; } catch (e) { list.innerHTML = ''; return toast(cleanError(e), 'error'); }
+  let isBoss = true;
+  try { const res = await api.account.adminCapes(); reqs = res.requests; isBoss = res.owner !== false; } catch (e) { list.innerHTML = ''; return toast(cleanError(e), 'error'); }
   list.innerHTML = reqs.length ? '' : '<p class="cape-hint">No capes sent in yet.</p>';
   for (const r of reqs) {
     const row = document.createElement('div');
     const live = r.status === 'approved';
+    const stLabel = { approved: 'Approved', rejected: 'Rejected', removed: 'Removed' }[r.status] || esc(r.status);
+    const who = r.reviewedBy ? `<div class="row reviewer"><span class="cape-req"><span class="st ${r.status}">${stLabel}</span></span> by <b>${esc(r.reviewedBy)}</b>${r.reason ? ` <em>${esc(r.reason)}</em>` : ''}</div>` : '';
     row.className = `ocape${r.status === 'pending' || live ? '' : ' done'}`;
-    row.innerHTML = `<div class="cape-thumb" title="Look at it up close"></div><div class="info"><div class="row name-row"><input class="input name" maxlength="32" title="Cape name" ${r.status === 'pending' || live ? '' : 'disabled'} />${live ? '<button class="btn btn-ghost rename">Rename</button>' : ''}</div><small></small>${live ? `
+    row.innerHTML = `<div class="cape-thumb" title="Look at it up close"></div><div class="info"><div class="row name-row"><input class="input name" maxlength="32" title="Cape name" ${r.status === 'pending' || live ? '' : 'disabled'} />${live ? '<button class="btn btn-ghost rename">Rename</button>' : ''}</div><small></small>${who}${live && isBoss ? `
       <div class="row remove-row"><input class="input reason" maxlength="200" placeholder="Reason for removing (shown to the maker)" /><button class="btn btn-danger remove">Remove cape</button></div>` : ''}${r.status === 'pending' ? `
       <div class="row"><select class="input rarity">${RARITIES.map((x) => `<option value="${x}">${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>
       <input class="input price" type="number" min="0" step="50" value="400" title="Price in Slimepoints" />
       <button class="btn btn-accent approve">Approve</button></div>
       <div class="row"><input class="input reason" maxlength="200" placeholder="Reason (shown to the player)" /><button class="btn btn-ghost reject">Reject</button></div>`
-      : `<div class="row"><span class="cape-req"><span class="st ${r.status}">${r.status}</span>${r.reason ? ` <em>${esc(r.reason)}</em>` : ''}</span></div>`}</div>`;
+      : who ? '' : `<div class="row"><span class="cape-req"><span class="st ${r.status}">${r.status}</span>${r.reason ? ` <em>${esc(r.reason)}</em>` : ''}</span></div>`}</div>`;
     const nameIn = $('input.name', row);
     nameIn.value = r.name;
     $('.info > small', row).textContent = `by ${r.from} · ${new Date(r.at).toLocaleString()}${r.votes && (r.votes.up || r.votes.down) ? ` · 👍 ${r.votes.up}  👎 ${r.votes.down}` : ''}${r.communityPick ? ' · ⭐ Community Pick' : ''}`;
@@ -3975,7 +4060,7 @@ async function openOwnerCapes() {
           refreshAccount();
         } catch (e) { toast(/out of date|not found|404/i.test(String(e.message)) ? 'Your Slime server is too old to remove capes – update the server, then try again' : cleanError(e), 'error'); }
       };
-      $('.remove', row).addEventListener('click', remove);
+      if ($('.remove', row)) $('.remove', row).addEventListener('click', remove);
       const rename = async () => {
         const n = newName();
         if (!n || n === r.name) return;

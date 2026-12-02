@@ -57,6 +57,8 @@ public final class Badges {
             // 2.25: played 500 / 1,000 hours with Slime Client - kept for good
             new Badge("hours500", "500 Hours", tex("hours500"), 48, 60, false),
             new Badge("hours1000", "1000 Hours", tex("hours1000"), 64, 50, false),
+            // 2.33: given and taken by the owner
+            new Badge("moderator", "Moderator", tex("moderator"), 40, 60, false),
             // only the owner has it
             new Badge("owner", "Owner", tex("owner"), 64, 50, false));
 

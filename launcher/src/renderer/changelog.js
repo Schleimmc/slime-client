@@ -1,6 +1,16 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.33.0",
+    "date": "2 Dec 2026",
+    "changes": [
+      "Moderators: the owner can now make players moderators by their Minecraft name - they get their own blue Moderator badge and help with cape requests and crash reports",
+      "Cape requests now show who approved or rejected each cape",
+      "Slime Packs: modpacks with hundreds of mods can be uploaded now (up to 2 GB instead of 200 MB), and big packs download without timing out",
+      "The welcome tour, the sound picker and the offer to import another client's settings now always come one after the other for new players"
+    ]
+  },
+  {
     "version": "2.32.0",
     "date": "30 Nov 2026",
     "changes": [

@@ -732,17 +732,17 @@
                 <div class="sc-icon gold"><svg viewBox="0 0 24 24"><path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg></div>
                 <div><h3>Owner tools</h3><p>Give Slimepoints or Slime+ to any player who has used Slime Client.</p></div>
               </div>
-              <div class="sc-row owner-test">
+              <div class="sc-row owner-test mod-ok">
                 <div><b>Test account</b><p>See Slime Client the way normal players do: your own test account with no owner rights and the starting Slimepoints. No other Minecraft account needed – you can switch back any time.</p></div>
                 <div class="owner-test-btns">
                   <button class="btn btn-ghost" id="test-reset-btn" title="Start the test account over as a brand-new player">Start over</button>
                   <button class="btn btn-gold" id="test-on-btn"><span>Use test account</span><i class="spinner"></i></button>
                 </div>
               </div>
-              <div class="sc-row owner-season">
+              <div class="sc-row owner-season mod-ok">
                 <div><b>Holiday launcher test</b><p>Only for you: switch the launcher to a holiday look right now – colours, decorations and its start sound. It stays on when you restart the launcher, so you hear the real start jingle; "Real date" turns it off again.</p></div>
               </div>
-              <div class="season-test" id="season-test">
+              <div class="season-test mod-ok" id="season-test">
                 <button class="chip" data-season="">Real date</button>
                 <button class="chip" data-season="christmas">🎄 Christmas</button>
                 <button class="chip" data-season="halloween">🎃 Halloween</button>
@@ -775,10 +775,10 @@
                 <button class="btn btn-ghost" id="opass-revoke">Revoke</button>
                 <button class="btn btn-gold" id="opass-gift"><span>Gift Apex Pass</span><i class="spinner"></i></button>
               </div>
-              <div class="sc-row owner-gift">
+              <div class="sc-row owner-gift mod-ok">
                 <div><b>Test reward animations</b><p>Plays a celebration with its sounds, without buying or giving anything.</p></div>
               </div>
-              <div class="input-row">
+              <div class="input-row mod-ok">
                 <select class="input" id="otest-show"></select>
                 <button class="btn btn-ghost" id="otest-btn">Play</button>
                 <button class="btn btn-gold" id="otest-all">Play all</button>
@@ -797,10 +797,19 @@
                 <button class="btn btn-ghost" id="obadge-take">Take away</button>
                 <button class="btn btn-gold" id="obadge-give">Give badge</button>
               </div>
-              <div class="sc-row owner-gift">
+              <div class="sc-row owner-gift mod-ok">
                 <div><b>Cape requests</b><p>Capes players sent in: approve them with a rarity and price (they go into the shop), or reject them with a reason.</p></div>
                 <button class="btn btn-gold" id="ocapes-btn">Review capes <span class="count" id="ocapes-count"></span></button>
               </div>
+              <div class="sc-row owner-gift">
+                <div><b>Moderators</b><p>Give a player moderator rights by Minecraft name: their own Moderator badge, the test account, the holiday launcher test, the reward animations, cape requests and crash reports. Only you can take it away again – the badge goes with it.</p></div>
+              </div>
+              <div class="input-row">
+                <input class="input" id="omod-name" placeholder="Minecraft name" spellcheck="false" />
+                <button class="btn btn-ghost" id="omod-take">Take away</button>
+                <button class="btn btn-gold" id="omod-give">Make moderator</button>
+              </div>
+              <div class="omod-list" id="omod-list"></div>
               <div class="sc-row owner-gift">
                 <div><b>Mob Health servers</b><p>Servers where the Mob Health module may show health bars (singleplayer always may). One host per line or comma, sub-domains count too. Leave out PvP and duels servers.</p></div>
               </div>

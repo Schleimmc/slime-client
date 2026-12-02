@@ -70,13 +70,14 @@ function state() {
 async function testAccount(on, reset) {
   if (on) {
     const owner = ownerSession || session;
-    if (!owner || !owner.user || !owner.user.owner) throw new Error('Only the owner can use the test account.');
+    if (!owner || !owner.user || !(owner.user.owner || owner.user.moderator)) throw new Error('Only the owner and moderators can use the test account.');
     const prev = session;
     session = owner;
     try {
       const r = await call('POST', '/api/admin/testaccount', { reset: Boolean(reset) });
       ownerSession = owner;
       session = { token: r.token, user: r.user };
+      pendingBonus = r.dailyBonus || 0;
     } catch (e) {
       // a Slime server without the test-account route: the launcher plays the test account itself
       if (!/out of date/.test(e.message)) { session = prev; throw e; }
@@ -115,7 +116,7 @@ function localOwns(u, type, id, cat) {
 }
 // the badges, worked out like the server does (server.js badgesOf, extras.js collectionView)
 const BADGE_ORDER = ['slime', 'plus', 'beta', 'bughunter', 'designer', 'partner', 'apex', 'apexmaster',
-  'collector_rare', 'collector_epic', 'collector_legendary', 'collector_mythic', 'collector_ultra', 'millionaire', 'points500k', 'points1m', 'hours500', 'hours1000', 'owner'];
+  'collector_rare', 'collector_epic', 'collector_legendary', 'collector_mythic', 'collector_ultra', 'millionaire', 'points500k', 'points1m', 'hours500', 'hours1000', 'moderator', 'owner'];
 const HOUR_BADGES = { hours500: 500, hours1000: 1000 };
 const POINT_BADGES = { points500k: 500000, points1m: 1000000 };
 // Millionaire and the bigger point badges: once that many Slimepoints at the same time – kept for good
@@ -437,6 +438,8 @@ const ROUTES = [
   'GET /api/suggested-mods', 'POST /api/admin/suggested-mods', 'POST /api/sharedpack/off', 'POST /api/admin/slimepacks',
   // 2.28: servers where Mob Health may show (the owner edits it)
   'POST /api/admin/mobhealth',
+  // 2.33: moderators (the owner gives and takes them)
+  'GET /api/admin/moderators', 'POST /api/admin/moderators',
   // 2.28: server browser, achievements
   'GET /api/servers', 'POST /api/admin/servers', 'GET /api/achievements', 'POST /api/achievements/claim',
   // 2.28: community – invites, clans, tournaments, trading, polls, notices
@@ -518,20 +521,20 @@ async function ownerUpload(pathQ, bytes, type, timeout) {
   if (!session || session.local) throw new Error('Connect to the Slime server first.');
   let res;
   try {
-    res = await fetch(`${base()}${pathQ}`, { method: 'POST', headers: { 'Content-Type': type, Authorization: `Bearer ${session.token}` }, body: Buffer.from(bytes), signal: AbortSignal.timeout(timeout) });
-  } catch {
-    throw new Error('The Slime server is unreachable.');
+    res = await fetch(`${base()}${pathQ}`, { method: 'POST', headers: { 'Content-Type': type, Authorization: `Bearer ${session.token}` }, body: bytes instanceof Blob ? bytes : Buffer.from(bytes), signal: AbortSignal.timeout(timeout) }); // a Blob (fs.openAsBlob) streams from the disk
+  } catch (e) {
+    throw new Error(e && e.name === 'TimeoutError' ? 'The upload took too long – try again on a faster connection.' : 'The Slime server is unreachable.');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Slime server error ${res.status}`);
   return data;
 }
 /** Owner: a pack file with what it is (meta: id to replace, name, description, mc, loader, counts). */
-const uploadSlimePack = (bytes, meta) => ownerUpload(`/api/admin/slimepacks/upload?${new URLSearchParams(Object.entries(meta).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`, bytes, 'application/zip', 600000);
+const uploadSlimePack = (bytes, meta) => ownerUpload(`/api/admin/slimepacks/upload?${new URLSearchParams(Object.entries(meta).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]))}`, bytes, 'application/zip', 2 * 60 * 60 * 1000); // 2.33: big packs (up to 2 GB) on slow upload
 const uploadSlimePackImage = (id, bytes, add) => ownerUpload(`/api/admin/slimepacks/image?id=${encodeURIComponent(id)}${add ? '&add=1' : ''}`, bytes, 'application/octet-stream', 60000);
 async function downloadSlimePack(id) {
   let res;
-  try { res = await fetch(`${base()}/slimepacks/${encodeURIComponent(id)}.slimepack`, { signal: AbortSignal.timeout(600000) }); } catch { throw new Error('The Slime server is unreachable.'); }
+  try { res = await fetch(`${base()}/slimepacks/${encodeURIComponent(id)}.slimepack`, { signal: AbortSignal.timeout(2 * 60 * 60 * 1000) }); } catch { throw new Error('The Slime server is unreachable.'); }
   if (!res.ok) throw new Error(res.status === 404 ? 'That Slime Pack is no longer there.' : `Slime server error ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }

@@ -347,7 +347,7 @@ ipcMain.handle('cosmetics:catalog', () => {
   manifest.icon = dataUrl(path.join(ASSETS, 'icon.png'));
   manifest.badgePlus = dataUrl(path.join(ASSETS, 'badge-plus.png'));
   // the badges as frame strips (tools/gen-badges.js), animated by the launcher like in the game
-  manifest.badgeImages = Object.fromEntries(['slime', 'plus', 'beta', 'bughunter', 'designer', 'partner', 'apex', 'apexmaster', 'collector_rare', 'collector_epic', 'collector_legendary', 'collector_mythic', 'collector_ultra', 'millionaire', 'points500k', 'points1m', 'hours500', 'hours1000', 'owner']
+  manifest.badgeImages = Object.fromEntries(['slime', 'plus', 'beta', 'bughunter', 'designer', 'partner', 'apex', 'apexmaster', 'collector_rare', 'collector_epic', 'collector_legendary', 'collector_mythic', 'collector_ultra', 'millionaire', 'points500k', 'points1m', 'hours500', 'hours1000', 'moderator', 'owner']
     .map((id) => [id, dataUrl(path.join(ASSETS, 'badges', `${id}.png`))]));
   return manifest;
 });
@@ -509,7 +509,8 @@ ipcMain.handle('slimepacks:upload', async (_e, key, meta, images) => {
     packProgress({ stage: 'Packing the modpack', percent: 5 });
     const r = await packs.exportShare(String(key || ''), tmp, packProgress);
     packProgress({ stage: 'Uploading to the Slime server', percent: 80 });
-    let out = await slime.uploadSlimePack(fs.readFileSync(tmp), {
+    // 2.33: streamed from the disk (big packs with 185+ mods), not read into memory first
+    let out = await slime.uploadSlimePack(await fs.openAsBlob(tmp, { type: 'application/zip' }), {
       id: meta.id || null, name: meta.name, description: meta.description, mc: r.pack.mc, loader: r.pack.loader,
       mods: r.mods, resourcepacks: r.resourcepacks, shaders: r.shaders,
     });

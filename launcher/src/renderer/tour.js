@@ -100,7 +100,12 @@
     q('.cto-go', el).addEventListener('click', () => { close(); setTimeout(start, 250); });
     q('.cto-skip', el).addEventListener('click', () => { close(); remember('skipped'); });
   }
-  const remember = (v) => { try { api.settings.set({ clientTour: v }); } catch {} };
+  const remember = (v) => { settled = true; try { api.settings.set({ clientTour: v }); } catch {} };
+  // 2.33: other first-start offers (the client import) wait until the tour has been answered or given up, and the
+  // sound picker after it is gone
+  let settled = false, soundNext = false;
+  const busy = () => !settled || Boolean(tr) || Boolean(q('.ctour-offer')) || soundNext || Boolean(q('.snd-pick'));
+  const reset = () => { settled = false; };
 
   // ------------------------------------------------------------------ the tour
   let tr = null;
@@ -227,7 +232,7 @@
     go('home');
     // 2.31.3: new players pick their sounds right after the tour (once)
     const st = typeof state !== 'undefined' ? state.settings || {} : {};
-    if (!st.soundPicked) setTimeout(soundPick, 650);
+    if (!st.soundPicked) { soundNext = true; setTimeout(() => { soundNext = false; soundPick(); }, 650); }
   }
 
   // ------------------------------------------------------------------ after the tour: New or Legacy sounds
@@ -295,7 +300,7 @@
 
   // ------------------------------------------------------------------ first start: offer it once nothing else is on screen
   async function maybeOffer(settings) {
-    if (!settings || settings.clientTour !== 'new') return;
+    if (!settings || settings.clientTour !== 'new') { settled = true; return; }
     const end = Date.now() + 90000;
     await wait(1800);
     let calm = 0;
@@ -307,10 +312,11 @@
       if (calm >= 3) return offer();
       await wait(700);
     }
+    settled = true; // never calm enough – the others may go on
   }
 
   const btn = q('#tour-start');
   if (btn) btn.addEventListener('click', () => start());
 
-  window.TOUR = { offer, start, maybeOffer, soundPick };
+  window.TOUR = { offer, start, maybeOffer, soundPick, busy, reset };
 })();

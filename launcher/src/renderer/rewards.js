@@ -1276,8 +1276,9 @@
     const u = user();
     const card = $('#crash-card');
     if (!card) return;
-    card.classList.toggle('hidden', !(u && u.owner && online()));
-    if (!(u && u.owner && online())) return;
+    const allowed = Boolean(u && (u.owner || u.moderator) && online()); // 2.33: moderators read crash reports too
+    card.classList.toggle('hidden', !allowed);
+    if (!allowed) return;
     let list = [];
     try { list = (await req('GET', '/api/admin/crashes')).crashes; } catch { return; }
     const el = $('#crash-list');
@@ -1399,7 +1400,7 @@
     if (on && u.pass && u.pass.giftedBy && !u.pass.giftedBy.seen && !giftShown) setTimeout(() => { if (!document.querySelector('.streak-pop, #pass-show:not([hidden])')) giftNotice(user() && user().pass); }, 2500);
     renderOutfits();
     renderPerf();
-    if (on && u.owner && !crashesLoaded) { crashesLoaded = true; renderCrashes(); }
+    if (on && (u.owner || u.moderator) && !crashesLoaded) { crashesLoaded = true; renderCrashes(); }
     if (on && (u.crashReplies || []).length) setTimeout(() => { if (!document.querySelector('.streak-pop, #pass-show:not([hidden]), .ctour, .ctour-offer')) crashReplyNotice(user()); }, 3000);
     if (on && !partyTimer) { partyTimer = setInterval(pollParty, 7000); pollParty(); }
     if ($('#page-rewards').classList.contains('active') && rewardsTab !== 'pass') renderRewards();

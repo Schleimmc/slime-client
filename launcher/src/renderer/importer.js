@@ -124,12 +124,18 @@
 
   const boot = setInterval(() => { if (!state.settings || !$('#page-settings .settings-grid')) return; clearInterval(boot); build(); }, 400);
   // the offer waits until the welcome card and the client tour are gone
-  const wait = setInterval(() => {
-    if (!state.settings || !state.account) return;
-    if (state.settings.clientImportOffered) return clearInterval(wait);
-    if ($('.ctour-offer') || $('.ctour') || $('.modal.open')) return;
+  // 2.33: arm() again for a test account that started over; the offer then also waits for the sound picker
+  let wait = null;
+  function arm() {
     clearInterval(wait);
-    setTimeout(offer, 1500);
-  }, 1000);
-  window.ClientImport = { refresh: load };
+    wait = setInterval(() => {
+      if (!state.settings || !state.account) return;
+      if (state.settings.clientImportOffered) return clearInterval(wait);
+      if ((window.TOUR && TOUR.busy && TOUR.busy()) || $('.ctour-offer') || $('.ctour') || $('.snd-pick') || $('.modal.open') || $('#intro-preview')) return;
+      clearInterval(wait);
+      setTimeout(offer, 1500);
+    }, 1000);
+  }
+  arm();
+  window.ClientImport = { refresh: load, arm };
 })();

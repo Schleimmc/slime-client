@@ -102,12 +102,12 @@
     box.append(hint);
     document.body.append(box);
     requestAnimationFrame(() => box.classList.add('on'));
-    run(box, id, { force: window.sfx ? sfx.enabled !== false : false }).then((how) => {
+    return run(box, id, { force: window.sfx ? sfx.enabled !== false : false }).then((how) => new Promise((done) => {
       setTimeout(() => {
         box.classList.remove('on');
-        setTimeout(() => box.remove(), 350);
+        setTimeout(() => { box.remove(); done(how); }, 350);
       }, how === 'skipped' ? 0 : 700);
-    });
+    }));
   }
   function drawStill(id, cv) {
     const g = cv.getContext('2d');
