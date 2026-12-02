@@ -404,6 +404,7 @@ public final class PackPickScreen extends Screen {
         float bx = x + 5;
         if (first != null && first.size > 0) bx = badge(ctx, first.size + "x", bx, y + 5, a);
         if (first != null && first.model) bx = badge(ctx, "3D", bx, y + 5, a);
+        if (first != null && first.sounds != null) bx = badge(ctx, first.sounds.size() + (first.sounds.size() == 1 ? " sound" : " sounds"), bx, y + 5, a);
         if (moving) {
             // the textures play in the preview; the badge says so at a glance
             float pulse = 0.75f + 0.25f * (float) Math.sin(System.currentTimeMillis() / 260.0);
@@ -429,6 +430,19 @@ public final class PackPickScreen extends Screen {
         if (uh) tip = "Everything this pack changes (" + p.has.size() + ")";
         click(x, y, w, h, () -> pick(p, own));
         click(ux, uy, uw, 12, () -> pickAll(p));
+        // sounds: listen to them before picking (each click the next sound)
+        if (first != null && first.sounds != null) {
+            float pw = 44, px = x + 5, py = y + h - 40;
+            boolean ph = hovered(mx, my, px, py, pw, 13);
+            roundRect(ctx, px, py, pw, 13, 4, alpha(ph ? ACCENT : 0xE0222B25, a));
+            centeredText(ctx, "▶ Listen", px + pw / 2, py + 3.5f, textAlpha(ph ? 0xFF0B1A0E : TEXT, a), 0.6f, false);
+            if (ph) tip = "Plays this pack's sounds – click again for the next one";
+            final PackBrowser.Thumb ft = first;
+            click(px, py, pw, 13, () -> {
+                String played = PackBrowser.playNext(p, ft);
+                if (played != null) say("♪ " + played + "  ·  " + p.title);
+            });
+        }
     }
 
     private float badge(GuiGraphics ctx, String s, float x, float y, float a) {

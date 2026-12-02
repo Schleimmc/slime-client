@@ -1,6 +1,17 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.34.0",
+    "date": "3 Dec 2026",
+    "changes": [
+      "Module Presets (Right Shift - More): switch your whole setup in one click - Chill Singleplayer, PvP, Bedwars, Hypixel Skyblock, FPS Boost, Streaming and more, with Undo",
+      "Save your own presets - only which modules are on, or with all their settings (colours, places on screen)",
+      "Share presets as a code: copy it, send it to a friend, paste it and apply or save it",
+      "Skin Editor in the launcher: change your skin pixel by pixel or draw a new one - paint on the flat skin or right on the 3D model, with layers, colours, fill, shading and undo",
+      "Pack Mixer Custom Pick: sound packs show up again and can be listened to, worn armor is shown on your own skin, fonts show their letters, and big textures are no longer pixelated in the preview"
+    ]
+  },
+  {
     "version": "2.33.0",
     "date": "2 Dec 2026",
     "changes": [

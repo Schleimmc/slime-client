@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="community.css" />
   <link rel="stylesheet" href="tour.css" />
   <link rel="stylesheet" href="bio.css" />
+  <link rel="stylesheet" href="skineditor.css" />
 </head>
 <body>
   <canvas id="bg"></canvas>
@@ -891,6 +892,10 @@
               <button class="skin-go" id="skin-player-go"><span>Load</span><i class="spinner"></i></button>
             </label>
           </div>
+          <div class="skin-edit-row">
+            <button class="btn btn-ghost" id="skin-edit"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg>Edit this skin</button>
+            <button class="btn btn-ghost" id="skin-new"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>Draw a new skin</button>
+          </div>
           <div class="skin-label">Arms</div>
           <div class="seg seg-full" id="skin-variant">
             <button class="active" data-v="classic">Classic (4 px)</button>
@@ -1223,6 +1228,7 @@
 <script src="nametagfx.js"></script>
 <script src="polish.js"></script>
   <script src="emoteclips.js"></script>
+  <script src="skineditor.js"></script>
   <script src="app.js"></script>
   <script src="apexfx.js"></script>
   <script src="rewards.js"></script>

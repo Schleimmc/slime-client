@@ -413,6 +413,8 @@ public final class PackBrowser {
         /** Index into COLOURS, -1 while unknown. */
         public volatile int colour = -1;
         public volatile boolean animated, model, done, failed;
+        /** Sounds: the pack's sound files (the card plays them), else null. */
+        public volatile List<String> sounds;
         volatile boolean queued;
         Object[] texs;
         public Object tex;
@@ -477,7 +479,15 @@ public final class PackBrowser {
     private static void loadThumb(Thumb t, Pack p, String item) {
         try {
             PackMixer.Source s = source(p);
+            // sounds have no picture: a speaker card that plays them (before 2.34 such packs vanished from the list)
+            if ("fx:sounds".equals(item)) {
+                soundThumb(t, s);
+                return;
+            }
             String file = PackMixer.previewFile(s, item);
+            // fonts: always the letters (ascii.png) when the pack has them, not some other glyph sheet
+            if ("fx:font".equals(item) && file != null && !file.endsWith("/ascii.png") && s.entries.contains("assets/minecraft/textures/font/ascii.png"))
+                file = "assets/minecraft/textures/font/ascii.png";
             // a real 3D model: its item model has elements of its own (not just a flat "handheld" texture)
             String model = "assets/minecraft/models/item/" + item + ".json";
             t.model = !PackMixer.isEffect(item) && s.entries.contains(model) && new String(s.read(model), StandardCharsets.UTF_8).contains("\"elements\"");
@@ -491,21 +501,38 @@ public final class PackBrowser {
                 t.failed = true;
                 return;
             }
-            int fw = img.getWidth(), fh = Math.min(img.getHeight(), fw);
-            t.size = fw;
+            int realSize = img.getWidth();
+            boolean whole = false; // a made-up picture (letters, armor on a player): not a strip of square frames
+            if ("fx:font".equals(item)) {
+                // only packs that change the letters themselves show up, each with "ABCDEFG abcdefg" in its font
+                if (!file.endsWith("/ascii.png") || img.getWidth() < 128 || img.getHeight() < 128) {
+                    t.failed = true;
+                    return;
+                }
+                img = fontSample(img);
+                whole = true;
+            } else if ("fx:armor".equals(item)) {
+                BufferedImage worn = armorOnPlayer(s, file);
+                if (worn == null) { // not armor a player wears (e.g. other entity textures): no card
+                    t.failed = true;
+                    return;
+                }
+                img = worn;
+                whole = true;
+            }
+            if (whole) t.animated = false;
+            int fw = img.getWidth(), fh = whole ? img.getHeight() : Math.min(img.getHeight(), fw);
+            t.size = realSize;
             // an animated texture is a strip of square frames, top to bottom (at most 64 of them)
             int count = t.animated && img.getHeight() > fw ? Math.min(64, img.getHeight() / fw) : 1;
-            int k = Math.max(1, (int) Math.ceil(Math.max(fw, fh) / 64.0)), w = fw / k, h = fh / k;
+            // at most 128 px: HD textures were cut down to 64 px by dropping pixels before 2.34, which made them look
+            // pixelated in the preview while they were sharp in game – now whole pixel blocks are averaged
+            int k = Math.max(1, (int) Math.ceil(Math.max(fw, fh) / 128.0)), w = Math.max(1, fw / k), h = Math.max(1, fh / k);
             int[][] frames = new int[count][];
             for (int f = 0; f < count; f++) {
                 int[] px = img.getRGB(0, f * fh, fw, fh, null, 0, fw);
                 if (f == 0) t.colour = colour(px);
-                // at most 64 px across (nearest pixel: pixel art stays sharp)
-                if (k > 1) {
-                    int[] small = new int[w * h];
-                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) small[y * w + x] = px[(y * k) * fw + x * k];
-                    px = small;
-                }
+                if (k > 1) px = shrink(px, fw, fh, k, w, h);
                 frames[f] = px;
             }
             if (count > 1) animation(t, s.read(file + ".mcmeta"), count);
@@ -517,6 +544,262 @@ public final class PackBrowser {
         } finally {
             t.done = true;
         }
+    }
+
+    /** Averages k×k pixel blocks (with their alpha), so big textures keep their look when made small. */
+    static int[] shrink(int[] px, int fw, int fh, int k, int w, int h) {
+        int[] out = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            long a = 0, r = 0, g = 0, b = 0;
+            int n = 0;
+            for (int dy = 0; dy < k; dy++) for (int dx = 0; dx < k; dx++) {
+                int sx = x * k + dx, sy = y * k + dy;
+                if (sx >= fw || sy >= fh) continue;
+                int c = px[sy * fw + sx], ca = c >>> 24;
+                a += ca;
+                r += (long) (c >> 16 & 255) * ca;
+                g += (long) (c >> 8 & 255) * ca;
+                b += (long) (c & 255) * ca;
+                n++;
+            }
+            if (a == 0 || n == 0) continue;
+            out[y * w + x] = (int) (a / n) << 24 | (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- 2.34: font, worn armor and sound previews
+    /** The font's letters "ABCDEFG" over "abcdefg", cut from its ascii.png (16×16 characters). */
+    static BufferedImage fontSample(BufferedImage sheet) {
+        int cw = sheet.getWidth() / 16, ch = sheet.getHeight() / 16;
+        String[] rows = {"ABCDEFG", "abcdefg"};
+        BufferedImage out = new BufferedImage(rows[0].length() * cw, rows.length * ch, BufferedImage.TYPE_INT_ARGB);
+        for (int r = 0; r < rows.length; r++) for (int i = 0; i < rows[r].length(); i++) {
+            char c = rows[r].charAt(i);
+            int sx = (c % 16) * cw, sy = (c / 16) * ch;
+            for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) out.setRGB(i * cw + x, r * ch + y, sheet.getRGB(sx + x, sy + y));
+        }
+        return out;
+    }
+
+    private static volatile BufferedImage skin;
+    private static volatile boolean skinAsked;
+
+    /** Your own skin (from Mojang, by your name), or Steve until it has loaded / if it can't be loaded. */
+    static BufferedImage skin() {
+        if (!skinAsked) {
+            skinAsked = true;
+            THUMBS.execute(() -> {
+                try {
+                    String name = net.minecraft.client.Minecraft.getInstance().getUser().getName();
+                    JsonObject id = json("https://api.mojang.com/users/profiles/minecraft/" + URLEncoder.encode(name, StandardCharsets.UTF_8)).getAsJsonObject();
+                    JsonObject prof = json("https://sessionserver.mojang.com/session/minecraft/profile/" + id.get("id").getAsString()).getAsJsonObject();
+                    for (JsonElement e : prof.getAsJsonArray("properties")) {
+                        JsonObject o = e.getAsJsonObject();
+                        if (!"textures".equals(o.get("name").getAsString())) continue;
+                        JsonObject tex = JsonParser.parseString(new String(java.util.Base64.getDecoder().decode(o.get("value").getAsString()), StandardCharsets.UTF_8))
+                                .getAsJsonObject().getAsJsonObject("textures");
+                        if (tex == null || !tex.has("SKIN")) break;
+                        HttpURLConnection c = (HttpURLConnection) URI.create(tex.getAsJsonObject("SKIN").get("url").getAsString().replace("http://", "https://")).toURL().openConnection();
+                        c.setConnectTimeout(8000);
+                        c.setReadTimeout(8000);
+                        try (InputStream in = c.getInputStream()) {
+                            BufferedImage img = ImageIO.read(in);
+                            if (img != null && img.getWidth() == img.getHeight()) skin = img;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // offline or no Mojang account: Steve
+                }
+            });
+        }
+        BufferedImage s = skin;
+        if (s != null) return s;
+        for (String path : new String[] {"assets/minecraft/textures/entity/player/wide/steve.png", "assets/minecraft/textures/entity/steve.png"}) {
+            try (InputStream in = PackBrowser.class.getClassLoader().getResourceAsStream(path)) {
+                if (in != null) {
+                    BufferedImage img = ImageIO.read(in);
+                    if (img != null) return img;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** One face of a box: (u, v, w, h) in 64-wide units of `img`, drawn at (x, y) of `out` in units of `unit`, mirrored or not. */
+    private static void face(BufferedImage out, int unit, BufferedImage img, int u, int v, int w, int h, int x, int y, boolean mirror) {
+        if (img == null) return;
+        float s = img.getWidth() / 64f;
+        for (int oy = 0; oy < h * unit; oy++) for (int ox = 0; ox < w * unit; ox++) {
+            int fx = mirror ? w * unit - 1 - ox : ox;
+            int sx = (int) ((u + fx / (float) unit) * s), sy = (int) ((v + oy / (float) unit) * s);
+            if (sx >= img.getWidth() || sy >= img.getHeight()) continue;
+            int c = img.getRGB(sx, sy);
+            int a = c >>> 24;
+            if (a == 0) continue;
+            int tx = x * unit + ox, ty = y * unit + oy;
+            if (a == 255) out.setRGB(tx, ty, c);
+            else {
+                int d = out.getRGB(tx, ty), da = d >>> 24, na = a + da * (255 - a) / 255;
+                if (na == 0) continue;
+                int r = ((c >> 16 & 255) * a + (d >> 16 & 255) * da * (255 - a) / 255) / na;
+                int g = ((c >> 8 & 255) * a + (d >> 8 & 255) * da * (255 - a) / 255) / na;
+                int b = ((c & 255) * a + (d & 255) * da * (255 - a) / 255) / na;
+                out.setRGB(tx, ty, na << 24 | r << 16 | g << 8 | b);
+            }
+        }
+    }
+
+    /**
+     * Worn armor: your skin (or Steve) from the front, wearing the pack's armor – both layers (helmet, chestplate and
+     * boots; leggings), in the new (entity/equipment) and the old (models/armor) layout.
+     */
+    static BufferedImage armorOnPlayer(PackMixer.Source s, String file) {
+        try {
+            String outer = null, inner = null;
+            java.util.regex.Matcher m;
+            if ((m = java.util.regex.Pattern.compile("^(.*/entity/equipment/)humanoid(?:_leggings)?/([^/]+)\\.png$").matcher(file)).matches()) {
+                outer = m.group(1) + "humanoid/" + m.group(2) + ".png";
+                inner = m.group(1) + "humanoid_leggings/" + m.group(2) + ".png";
+            } else if ((m = java.util.regex.Pattern.compile("^(.*/models/armor/[^/]+)_layer_[12]\\.png$").matcher(file)).matches()) {
+                outer = m.group(1) + "_layer_1.png";
+                inner = m.group(1) + "_layer_2.png";
+            } else return null;
+            BufferedImage a1 = s.entries.contains(outer) ? ImageIO.read(new ByteArrayInputStream(s.read(outer))) : null;
+            BufferedImage a2 = s.entries.contains(inner) ? ImageIO.read(new ByteArrayInputStream(s.read(inner))) : null;
+            if (a1 == null && a2 == null) return null;
+            BufferedImage body = skin();
+            int unit = Math.max(1, Math.max(body == null ? 1 : body.getWidth() / 64, Math.max(a1 == null ? 1 : a1.getWidth() / 64, a2 == null ? 1 : a2.getWidth() / 64)));
+            unit = Math.min(unit, 4);
+            BufferedImage out = new BufferedImage(16 * unit, 32 * unit, BufferedImage.TYPE_INT_ARGB);
+            if (body != null) {
+                boolean modern = body.getHeight() >= body.getWidth();
+                face(out, unit, body, 8, 8, 8, 8, 4, 0, false); // head
+                face(out, unit, body, 20, 20, 8, 12, 4, 8, false); // body
+                face(out, unit, body, 44, 20, 4, 12, 0, 8, false); // right arm
+                face(out, unit, body, 4, 20, 4, 12, 4, 20, false); // right leg
+                if (modern) {
+                    face(out, unit, body, 36, 52, 4, 12, 12, 8, false); // left arm
+                    face(out, unit, body, 20, 52, 4, 12, 8, 20, false); // left leg
+                    face(out, unit, body, 40, 8, 8, 8, 4, 0, false); // hat
+                    face(out, unit, body, 20, 36, 8, 12, 4, 8, false); // jacket
+                    face(out, unit, body, 44, 36, 4, 12, 0, 8, false);
+                    face(out, unit, body, 52, 52, 4, 12, 12, 8, false);
+                    face(out, unit, body, 4, 36, 4, 12, 4, 20, false);
+                    face(out, unit, body, 4, 52, 4, 12, 8, 20, false);
+                } else {
+                    face(out, unit, body, 44, 20, 4, 12, 12, 8, true);
+                    face(out, unit, body, 4, 20, 4, 12, 8, 20, true);
+                    face(out, unit, body, 40, 8, 8, 8, 4, 0, false);
+                }
+            }
+            // leggings under the chestplate and boots
+            face(out, unit, a2, 20, 20, 8, 12, 4, 8, false);
+            face(out, unit, a2, 4, 20, 4, 12, 4, 20, false);
+            face(out, unit, a2, 4, 20, 4, 12, 8, 20, true);
+            face(out, unit, a1, 4, 20, 4, 12, 4, 20, false); // boots
+            face(out, unit, a1, 4, 20, 4, 12, 8, 20, true);
+            face(out, unit, a1, 20, 20, 8, 12, 4, 8, false); // chestplate
+            face(out, unit, a1, 44, 20, 4, 12, 0, 8, false);
+            face(out, unit, a1, 44, 20, 4, 12, 12, 8, true);
+            face(out, unit, a1, 8, 8, 8, 8, 4, 0, false); // helmet
+            return out;
+        } catch (Throwable x) {
+            return null;
+        }
+    }
+
+    /** Sounds: which sound files the pack has (most familiar ones first) and a speaker picture for its card. */
+    private static void soundThumb(Thumb t, PackMixer.Source s) {
+        List<String> found = new ArrayList<>();
+        for (String e : s.entries) if (e.endsWith(".ogg") && e.contains("/sounds/")) found.add(e);
+        if (found.isEmpty()) {
+            t.failed = true;
+            return;
+        }
+        String[] first = {"/damage/hit", "/entity/player/hurt", "/random/orb", "/random/bow", "/random/click", "/ui/button/click", "/random/levelup", "/random/break",
+                "/entity/generic/explode", "/random/explode", "/dig/", "/step/"};
+        found.sort((a, b) -> {
+            int ia = rank(a, first), ib = rank(b, first);
+            return ia != ib ? Integer.compare(ia, ib) : a.compareTo(b);
+        });
+        t.sounds = found;
+        int S = 64;
+        BufferedImage img = new BufferedImage(S, S, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(new java.awt.Color(0x7CFF6B));
+        g.fillPolygon(new int[] {10, 22, 36, 36, 22, 10}, new int[] {24, 24, 12, 52, 40, 40}, 6);
+        g.setStroke(new java.awt.BasicStroke(4.5f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        g.drawArc(30, 20, 16, 24, -50, 100);
+        g.drawArc(28, 11, 28, 42, -50, 100);
+        g.dispose();
+        t.size = 0;
+        t.w = S;
+        t.h = S;
+        t.px = new int[][] {img.getRGB(0, 0, S, S, null, 0, S)};
+    }
+
+    private static int rank(String s, String[] first) {
+        for (int i = 0; i < first.length; i++) if (s.contains(first[i])) return i;
+        return first.length;
+    }
+
+    private static final Map<String, Integer> NEXT_SOUND = new ConcurrentHashMap<>();
+    private static volatile javax.sound.sampled.Clip playing;
+
+    /** Plays the pack's next sound (each click the next one); returns its short name, or null. */
+    public static String playNext(Pack p, Thumb t) {
+        List<String> list = t.sounds;
+        if (list == null || list.isEmpty()) return null;
+        int i = NEXT_SOUND.merge(p.key(), 1, Integer::sum) - 1;
+        String file = list.get(Math.floorMod(i, list.size()));
+        THUMBS.execute(() -> {
+            try {
+                play(source(p).read(file));
+            } catch (Throwable ignored) {
+            }
+        });
+        String n = file.substring(file.indexOf("/sounds/") + 8);
+        return n.endsWith(".ogg") ? n.substring(0, n.length() - 4) : n;
+    }
+
+    /** An .ogg (Vorbis) through stb_vorbis (LWJGL, in every Minecraft) and Java's own audio output. */
+    private static void play(byte[] ogg) throws Exception {
+        java.nio.ByteBuffer in = org.lwjgl.system.MemoryUtil.memAlloc(ogg.length);
+        short[] pcm;
+        int channels, rate;
+        try {
+            in.put(ogg).flip();
+            try (org.lwjgl.system.MemoryStack st = org.lwjgl.system.MemoryStack.stackPush()) {
+                java.nio.IntBuffer ch = st.mallocInt(1), sr = st.mallocInt(1);
+                java.nio.ShortBuffer out = org.lwjgl.stb.STBVorbis.stb_vorbis_decode_memory(in, ch, sr);
+                if (out == null) return;
+                channels = ch.get(0);
+                rate = sr.get(0);
+                pcm = new short[out.remaining()];
+                out.get(pcm);
+                org.lwjgl.system.MemoryUtil.memFree(out);
+            }
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(in);
+        }
+        byte[] bytes = new byte[pcm.length * 2];
+        for (int i = 0; i < pcm.length; i++) {
+            bytes[i * 2] = (byte) pcm[i];
+            bytes[i * 2 + 1] = (byte) (pcm[i] >> 8);
+        }
+        javax.sound.sampled.AudioFormat fmt = new javax.sound.sampled.AudioFormat(rate, 16, channels, true, false);
+        javax.sound.sampled.Clip old = playing;
+        if (old != null) old.close();
+        javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
+        clip.open(fmt, bytes, 0, bytes.length);
+        clip.addLineListener(e -> {
+            if (e.getType() == javax.sound.sampled.LineEvent.Type.STOP) clip.close();
+        });
+        playing = clip;
+        clip.start();
     }
 
     /** The .mcmeta's animation: "frametime" (ticks per frame, default 1) and an optional "frames" order. */

@@ -299,6 +299,14 @@ $('#skin-modal').addEventListener('mousedown', (e) => e.target.id === 'skin-moda
 // Skindex: a window of its own; a skin picked there arrives here ready to apply
 $('#skin-catalog').addEventListener('click', () => api.skins.catalog());
 
+// 2.34: the pixel editor – change the skin shown here, or draw a new one; the result comes back ready to apply
+const skinEditDone = (image, variant, name) => {
+  pickSkin(image, variant, name);
+  toast(`${name} is ready – hit Apply skin to wear it`);
+};
+$('#skin-edit').addEventListener('click', () => SkinEditor.open({ image: skinPick.image || state.skin, variant: skinPick.variant, name: skinPick.name }, skinEditDone));
+$('#skin-new').addEventListener('click', () => SkinEditor.open({ variant: skinPick.variant }, skinEditDone));
+
 /** Slim (3 px) arms leave the outer column of the right arm empty – that's how the skin tells us. */
 async function guessVariant(image) {
   try {

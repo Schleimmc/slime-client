@@ -67,6 +67,7 @@ public class SlimeClient {
         net.slimeclient.module.impl.ChatTools.ChatMacros.registerKeys(CATEGORY);
 
         ModuleManager.init();
+        net.slimeclient.config.ModulePresets.captureDefaults();
         Cosmetics.load();
         ConfigManager.load();
         // the Client Theme's colours from the start (the title screen, and what the server is told), not only once the menu opened
@@ -177,6 +178,7 @@ public class SlimeClient {
         if (Boolean.getBoolean("slimeclient.uitest")) DevUiTest.register();
         if (Boolean.getBoolean("slimeclient.mixtest")) DevMixTest.register();
         if (Boolean.getBoolean("slimeclient.picktest")) DevPickTest.register();
+        if (Boolean.getBoolean("slimeclient.presettest")) DevPresetTest.register();
         if (Boolean.getBoolean("slimeclient.audit")) {
             org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
         }

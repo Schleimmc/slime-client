@@ -68,6 +68,7 @@ public class SlimeClient {
         net.slimeclient.module.impl.ChatTools.ChatMacros.registerKeys(CATEGORY);
 
         ModuleManager.init();
+        net.slimeclient.config.ModulePresets.captureDefaults();
         Cosmetics.load();
         ConfigManager.load();
         // the Client Theme's colours from the start (the title screen, and what the server is told), not only once the menu opened
