@@ -31,6 +31,8 @@ final class DevUiTest {
 
     private DevUiTest() {}
 
+    private static int waitLog;
+
     static void register() {
         net.slimeclient.platform.Hooks.END_TICK.add(DevUiTest::tick);
     }
@@ -53,7 +55,8 @@ final class DevUiTest {
                 mc.options.onboardAccessibility = false;
                 mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen());
             }
-            if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeTitleScreen && mc.gui.overlay() == null) ticks = 0;
+            if ((mc.gui.screen() instanceof net.slimeclient.gui.SlimeTitleScreen || mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen) && mc.gui.overlay() == null) ticks = 0;
+            if (++waitLog % 200 == 0) SlimeClient.LOG.info("UI test: waiting for the title – screen={} overlay={}", mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getName(), mc.gui.overlay());
             return;
         }
         ticks++;

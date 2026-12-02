@@ -7,24 +7,33 @@ import net.slimeclient.replay.ReplayRecorder;
 import net.slimeclient.util.Render2D;
 
 /**
- * Replay (2.26): F7 starts and stops recording what happens around you; J lists your replays and opens the replay
- * editor (timeline, free / follow / first-person / top-down camera, camera paths). While recording, a small REC badge
- * shows on the HUD (move it in the HUD editor).
+ * Replay (2.26, rebuilt 2.32 like the Replay Mod): F7 starts and stops recording – everything the server sends is
+ * saved, so the replay looks exactly like the game did. K sets a marker. J lists your replays and opens the replay
+ * editor (timeline with markers, speed, free / follow / first-person / top-down camera, camera paths, player list).
+ * While recording, a small REC badge shows on the HUD (move it in the HUD editor).
  */
 public final class ReplayModule extends HudModule {
-    public final Setting.Choice length = add(new Setting.Choice("Max Length", "5 min", "1 min", "2 min", "5 min", "10 min"));
-    public final Setting.Choice area = add(new Setting.Choice("Recorded Area", "48 blocks", "32 blocks", "48 blocks", "64 blocks"));
+    public final Setting.Choice length = add(new Setting.Choice("Max Length", "30 min", "5 min", "10 min", "30 min", "60 min", "No limit"));
+    public final Setting.Choice auto = add(new Setting.Choice("Record Automatically", "Off", "Off", "Servers", "Singleplayer", "Always"));
 
     public ReplayModule() {
-        super("Replay", "F7 records what happens around you, J opens your replays – watch them again with a free camera, from above or along a camera path.", true, 0.5f, 0.06f);
+        super("Replay", "F7 records everything like the Replay Mod, K sets a marker, J opens your replays – watch them with a free camera, through a player's eyes, from above or along a camera path.", true, 0.5f, 0.06f);
     }
 
+    /** Minutes, 0 = no limit. */
     public int maxMinutes() {
-        return Integer.parseInt(length.get().split(" ")[0]);
+        String v = length.get();
+        return v.startsWith("No") ? 0 : Integer.parseInt(v.split(" ")[0]);
     }
 
-    public int radius() {
-        return Integer.parseInt(area.get().split(" ")[0]);
+    /** Start recording by itself when you join? */
+    public boolean autoRecord(boolean singleplayer) {
+        return switch (auto.get()) {
+            case "Always" -> true;
+            case "Servers" -> !singleplayer;
+            case "Singleplayer" -> singleplayer;
+            default -> false;
+        };
     }
 
     @Override
@@ -39,7 +48,7 @@ public final class ReplayModule extends HudModule {
 
     @Override
     public float width() {
-        return Render2D.width("REC 00:00 / 10:00") + 22;
+        return Render2D.width("PAUSED 00:00:00") + 22;
     }
 
     @Override
@@ -59,8 +68,7 @@ public final class ReplayModule extends HudModule {
         float pulse = 0.55f + 0.45f * (float) Math.sin(System.currentTimeMillis() / 250.0);
         Render2D.roundRect(ctx, 5, 4, 6, 6, 3, Render2D.alpha(0xFFFF4D5A, pulse));
         int secs = editing && !ReplayRecorder.recording() ? 83 : ReplayRecorder.seconds();
-        int max = ReplayRecorder.recording() ? ReplayRecorder.maxSeconds() : maxMinutes() * 60;
-        String t = String.format("REC %d:%02d / %d:%02d", secs / 60, secs % 60, max / 60, max % 60);
+        String t = (ReplayRecorder.paused() ? "PAUSED " : "REC ") + net.slimeclient.replay.ReplayFile.time(secs * 1000L);
         Render2D.text(ctx, t, 15, 3, valueColor(0), 1, true);
     }
 }

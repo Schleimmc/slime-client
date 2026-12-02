@@ -61,6 +61,7 @@ public abstract class CameraMixin {
             double[] c = net.slimeclient.replay.ReplayPlayer.camera(partialTicks);
             detached = true;
             setRotation((float) c[3], (float) c[4]);
+            if (c.length > 5 && c[5] != 0) rotation.rotateZ((float) Math.toRadians(c[5]));
             setPosition(c[0], c[1], c[2]);
             return;
         }

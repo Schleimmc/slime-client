@@ -1,6 +1,18 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.32.0",
+    "date": "30 Nov 2026",
+    "changes": [
+      "Replay rebuilt from scratch: F7 now records everything like the Replay Mod - every player with their real skin, armour and trims, elytra, items in hand, Slime cosmetics, mobs, blocks and particles",
+      "Watch a replay with a free camera, follow a player, see through their eyes, look from above or fly a smooth camera path with keyframes",
+      "Timeline with markers (K while recording), speed from 0.1x to 8x and jumping back and forth in a moment",
+      "Player list in the replay: hide players or jump to them with one click",
+      "Replay list with preview pictures, length and markers - rename or delete replays right there",
+      "Replays can start on their own when you join (Replay module setting) and have no 5 minute limit anymore"
+    ]
+  },
+  {
     "version": "2.31.3",
     "date": "30 Nov 2026",
     "changes": [

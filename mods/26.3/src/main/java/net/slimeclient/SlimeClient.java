@@ -32,7 +32,7 @@ public class SlimeClient {
     private static KeyMapping emoteKey;
     public static KeyMapping customEmoteKey;
     public static KeyMapping mapKey;
-    public static KeyMapping clipKey, waypointKey, waypointsKey, photoKey, sortKey, replayKey, replaysKey;
+    public static KeyMapping clipKey, waypointKey, waypointsKey, photoKey, sortKey, replayKey, replaysKey, replayMarkerKey;
 
     /** Called once by the loader entry (fabric.FabricEntry / fml.FmlEntry). */
     public static void init() {
@@ -58,6 +58,8 @@ public class SlimeClient {
                 "key.slimeclient.replay", InputConstants.Type.KEYBOARD, InputConstants.KEY_F7, CATEGORY));
         replaysKey = net.slimeclient.platform.Platform.key(new KeyMapping(
                 "key.slimeclient.replays", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, CATEGORY));
+        replayMarkerKey = net.slimeclient.platform.Platform.key(new KeyMapping(
+                "key.slimeclient.replaymarker", InputConstants.Type.KEYBOARD, InputConstants.KEY_K, CATEGORY));
         mapKey = net.slimeclient.platform.Platform.key(new KeyMapping(
                 "key.slimeclient.map", InputConstants.Type.KEYBOARD, InputConstants.KEY_M, CATEGORY));
         customEmoteKey = net.slimeclient.platform.Platform.key(new KeyMapping(
@@ -111,6 +113,10 @@ public class SlimeClient {
             // replays (2.26): F7 records, J lists them
             while (replayKey.consumeClick()) {
                 if (net.slimeclient.util.McCompat.screen() == null) net.slimeclient.replay.ReplayRecorder.toggle(client);
+            }
+            // 2.32: a marker on the timeline while recording
+            while (replayMarkerKey.consumeClick()) {
+                if (net.slimeclient.util.McCompat.screen() == null) net.slimeclient.replay.ReplayRecorder.marker();
             }
             while (replaysKey.consumeClick()) {
                 if (net.slimeclient.util.McCompat.screen() == null && !net.slimeclient.replay.ReplayPlayer.busy())

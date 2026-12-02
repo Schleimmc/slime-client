@@ -15,9 +15,6 @@ public class AbstractClientPlayerEntityMixin {
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void slime$cape(CallbackInfoReturnable<PlayerSkin> cir) {
         AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
-        // a player in a replay (2.26): the skin they had when it was recorded
-        PlayerSkin replaySkin = net.slimeclient.replay.ReplayPlayer.skin(self.getUUID());
-        if (replaySkin != null) cir.setReturnValue(replaySkin);
         // a skin changed in game: on you at once (servers hand it to the others when you rejoin)
         var me = net.minecraft.client.Minecraft.getInstance().player;
         if (net.slimeclient.cosmetic.SkinChanger.texture != null && me != null && self.getUUID().equals(me.getUUID())) {
