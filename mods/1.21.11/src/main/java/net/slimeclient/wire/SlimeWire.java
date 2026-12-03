@@ -203,6 +203,19 @@ public final class SlimeWire {
         }
     }
 
+    /** What a fabric.mod.json says before the jar is downloaded (2.34.1): its id, why it would need a restart (null = live), its jar-in-jar files. */
+    public record Peek(String id, String reason, List<String> nested) {}
+
+    public static Peek peek(byte[] fabricModJson) throws Exception {
+        LoaderModMetadata m;
+        try (InputStream in = new java.io.ByteArrayInputStream(fabricModJson)) {
+            m = parse(in, "SlimeWire check");
+        }
+        List<String> nested = new ArrayList<>();
+        for (NestedJarEntry e : m.getJars()) nested.add(e.getFile());
+        return new Peek(m.getId(), needsRestart(new Candidate(null, null, m, List.of())), nested);
+    }
+
     private static String needs(ModDependency d) {
         return "Needs " + d.getModId() + " " + String.join(" or ", d.getVersionRequirements().stream().map(Object::toString).toList());
     }

@@ -1,6 +1,17 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.34.1",
+    "date": "3 Dec 2026",
+    "changes": [
+      "Module Presets and the Pack Mixer fixes from 2.34 are now really in the game (the update had the old mod files)",
+      "SlimeWire shows NEEDS RESTART or NO RESTART next to every mod before you add it - hover it to see why",
+      "SlimeWire no longer has the NEW tag",
+      "Pack Mixer Custom Pick: worn armor shown on your skin, sound packs you can listen to and pick",
+      "The first-start tour is no longer interrupted by the Item of the Day, event or new quests shows"
+    ]
+  },
+  {
     "version": "2.34.0",
     "date": "3 Dec 2026",
     "changes": [

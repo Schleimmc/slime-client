@@ -6,6 +6,7 @@
   const L = (window.L = {});
   const LIST = { cape: 'capes', shield: 'shields', wings: 'wings', bandana: 'bandanas', companion: 'companions', death: 'deaths', aura: 'auras', armor: 'armors', emote: 'emotes', tag: 'nametags' };
   const RC = { rare: '#4DB8FF', epic: '#C77DFF', legendary: '#FF9F43', mythic: '#FF4DD8', ultra: '#FF3B5C', common: '#9FB2A5' };
+  const touring = () => Boolean(window.TOUR && TOUR.busy && TOUR.busy());
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   const req = (m, p, b) => (window.R ? R.req(m, p, b) : api.account.request(m, p, b).then((r) => r.result));
   const clock = (ms) => {
@@ -84,7 +85,8 @@
     // first time this event is seen: the show (after the launcher has settled)
     if (e && u.eventSeen !== e.key && store.get('event-shown') !== e.key && !$('#app').classList.contains('hidden')) {
       store.set('event-shown', e.key);
-      setTimeout(() => intro(e), 2500);
+      const show = () => (touring() ? setTimeout(show, 1500) : intro(e)); // 2.34.1: waits for the client tour
+      setTimeout(show, 2500);
     }
     if (u.eventGift && lastGift !== `${e && e.key}:${u.eventGift.tier}`) {
       lastGift = `${e && e.key}:${u.eventGift.tier}`;
@@ -139,6 +141,7 @@
   L.shopOpened = function shopOpened(force) {
     const u = user(), it = iotd();
     if (!u || !it || !u.shopDay || $('#iotd-show')) return;
+    if (touring()) return; // 2.34.1: not during the client tour – it comes the next time the shop is opened
     if (!force && store.get('iotd-show') === u.shopDay) return;
     store.set('iotd-show', u.shopDay);
     const [type, item] = it;

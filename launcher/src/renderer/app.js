@@ -5731,6 +5731,8 @@ async function claimQuest(id, btn) {
 
 /** Once per week: the new quests fly in with a fanfare. */
 async function checkNewQuests() {
+  // 2.34.1: never in the middle of the client tour – it waits until the tour (and its sound picker) is done
+  if (window.TOUR && TOUR.busy && TOUR.busy()) { setTimeout(checkNewQuests, 1500); return; }
   const q = await refreshQuests();
   if (!q) return;
   // kept in the settings file: browser storage can come back empty, which replayed the show on every start

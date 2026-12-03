@@ -31,7 +31,7 @@ public class SlimeWireScreen extends SlimeScreen {
     private boolean addedTab;
     private int scroll;
     private volatile boolean picking;
-    private String message;
+    private String message, tip;
     private boolean messageBad;
     private long messageAt;
 
@@ -131,7 +131,7 @@ public class SlimeWireScreen extends SlimeScreen {
                     }
                     switch (main.state()) {
                         case LIVE -> { status.put(k, "Running"); statusColor.put(k, ACCENT); GameSound.play(GameSound.S.COIN); flash = 1; }
-                        case RESTART -> { status.put(k, "After restart"); statusColor.put(k, AMBER); }
+                        case RESTART -> { status.put(k, "Needs restart"); statusColor.put(k, AMBER); }
                         case ALREADY -> { status.put(k, "Already in"); statusColor.put(k, BLUE); }
                         case FAILED -> { status.put(k, "Not added"); statusColor.put(k, RED); }
                     }
@@ -243,7 +243,7 @@ public class SlimeWireScreen extends SlimeScreen {
         float bw = Gfx.width("BETA", 0.55f) + 8, bx = x + 42 + Gfx.width("SlimeWire", 1.25f);
         Gfx.round(ctx, bx, y + 10, bw, 9, 4, Gfx.alpha(ACCENT, 0.18f));
         Gfx.center(ctx, "BETA", bx + bw / 2, y + 12, ACCENT, 0.55f);
-        Gfx.text(ctx, "Add mods while you play – no restart", x + 38, y + 22, 0xFF8C9A90, 0.65f);
+        Gfx.text(ctx, "Add mods while you play", x + 38, y + 22, 0xFF8C9A90, 0.65f);
 
         // tabs
         String[] tabs = {"Browse", "Added" + (SlimeWire.HISTORY.isEmpty() ? "" : " " + SlimeWire.HISTORY.size())};
@@ -271,9 +271,17 @@ public class SlimeWireScreen extends SlimeScreen {
             Gfx.round(ctx, x + w / 2 - mw / 2, y + h - 44, mw, 16, 6, messageBad ? 0xF0201A1A : 0xF0122016);
             Gfx.center(ctx, m, x + w / 2, y + h - 39.5f, messageBad ? 0xFFFFB0B0 : 0xFFB8FFB0, 0.75f);
         }
+        if (tip != null && !addedTab) {
+            String t = fit(tip, 260, 0.65f);
+            float tpw = Gfx.width(t, 0.65f) + 12, tpx = Math.min(mx + 8, width - tpw - 4), tpy = my + 10;
+            Gfx.round(ctx, tpx, tpy, tpw, 14, 5, 0xF5161D19);
+            Gfx.outline(ctx, tpx, tpy, tpw, 14, 5, 1, 0xFF2E3A33);
+            Gfx.text(ctx, t, tpx + 6, tpy + 4, 0xFFE0E8E2, 0.65f);
+        }
     }
 
     private void drawBrowse(GuiGraphicsExtractor ctx, int mx, int my, float x, float y, float w, float h) {
+        tip = null;
         float ry = y + 38;
         // Modrinth | CurseForge
         float sx = x + 10;
@@ -361,11 +369,30 @@ public class SlimeWireScreen extends SlimeScreen {
             float dlw = Gfx.width(dl, 0.6f);
             Gfx.text(ctx, dl, ax - 8 - dlw, yy + 10, 0xFF6F7D74, 0.6f);
             float textW = ax - 16 - dlw - (x + 43);
-            String title = fit(m.title(), textW, 0.8f);
+            // 2.34.1: before adding – does it go in live or does it need a restart?
+            ModBrowser.Check chk = st == null || st.endsWith("…") ? ModBrowser.check(m) : null;
+            String chip = null;
+            int chipCol = 0;
+            if (chk != null) switch (chk.state()) {
+                case NO -> { chip = "NO RESTART"; chipCol = ACCENT; }
+                case NEEDED -> { chip = "NEEDS RESTART"; chipCol = AMBER; }
+                case CHECKING -> { chip = "CHECKING…"; chipCol = 0xFF6F7D74; }
+                case UNKNOWN -> { }
+            }
+            float chipW = chip == null ? 0 : Gfx.width(chip, 0.5f) + 8;
+            String title = fit(m.title(), textW - (chip == null ? 0 : chipW + 5), 0.8f);
             Gfx.text(ctx, title, x + 43, yy + 4, 0xFFFFFFFF, 0.8f);
+            float tw = Gfx.width(title, 0.8f), after = x + 43 + tw + 5;
+            if (chip != null) {
+                float cy = yy + 3.5f;
+                Gfx.round(ctx, after, cy, chipW, 9, 4, Gfx.alpha(chipCol, 0.18f));
+                Gfx.center(ctx, chip, after + chipW / 2, cy + 2.2f, chipCol, 0.5f);
+                if (Gfx.in(mx, my, after, cy, chipW, 9) && !chk.why().isEmpty()) tip = chk.why();
+                after += chipW + 5;
+            }
             if (!m.author().isEmpty()) {
-                float tw = Gfx.width(title, 0.8f);
-                if (tw + 40 < textW) Gfx.text(ctx, fit("by " + m.author(), textW - tw - 6, 0.55f), x + 43 + tw + 5, yy + 5.5f, 0xFF6F7D74, 0.55f);
+                float left = x + 43 + textW - after;
+                if (left > 30) Gfx.text(ctx, fit("by " + m.author(), left, 0.55f), after, yy + 5.5f, 0xFF6F7D74, 0.55f);
             }
             Gfx.text(ctx, fit(m.description(), textW, 0.6f), x + 43, yy + 15, 0xFF8C9A90, 0.6f);
         }
@@ -376,7 +403,7 @@ public class SlimeWireScreen extends SlimeScreen {
         float cx = x + 14 + Gfx.width("Got a .jar? Drop it on this window, or", 0.6f), cw = 74;
         Gfx.button(ctx, picking ? "Choosing…" : "choose files", cx, fy, cw, 14, mx, my, ACCENT, false);
         hit(cx, fy, cw, 14, this::pick);
-        String note = "Mixin mods work after a restart";
+        String note = "Hover NEEDS RESTART to see why";
         Gfx.text(ctx, note, x + w - 12 - Gfx.width(note, 0.55f), fy + 4, 0xFF5C6B61, 0.55f);
     }
 
@@ -403,7 +430,7 @@ public class SlimeWireScreen extends SlimeScreen {
             Gfx.round(ctx, x + 10, ry, 3, rowH - 4, 1.5f, col);
             String chip = switch (r.state()) {
                 case LIVE -> "LIVE";
-                case RESTART -> "AFTER RESTART";
+                case RESTART -> "NEEDS RESTART";
                 case ALREADY -> "ALREADY IN";
                 case FAILED -> "NOT ADDED";
             };
@@ -430,6 +457,12 @@ public class SlimeWireScreen extends SlimeScreen {
         if (hits.isEmpty()) return "no hits" + (error == null ? "" : " (" + error + ")");
         addMod(hits.get(0));
         return hits.get(0).title();
+    }
+
+    public String testChecks() {
+        StringBuilder b = new StringBuilder();
+        for (ModBrowser.Hit h : hits) b.append("\n  ").append(h.title()).append(": ").append(ModBrowser.check(h).state()).append(" – ").append(ModBrowser.check(h).why());
+        return b.toString();
     }
 
     public String testStatus() {

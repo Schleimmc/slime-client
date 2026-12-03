@@ -517,7 +517,7 @@ public class ClickGuiScreen extends Screen {
             text(ctx, MORE_TEXT[i][0], x + 20, yy + h / 2 - 9, textAlpha(TEXT, a), 1.05f, false);
             text(ctx, fit(MORE_TEXT[i][1], w - 44, 0.7f), x + 20, yy + h / 2 + 3, textAlpha(SUBTEXT, a), 0.7f, false);
             text(ctx, ">", x + w - 16 + k * 2, yy + h / 2 - 4, textAlpha(lerpColor(SUBTEXT, ACCENT, k), a), 1, false);
-            if (MORE_PAGES[i] == Page.PRESETS || MORE_PAGES[i] == Page.WIRE) { // new: Module Presets (2.34), SlimeWire until it loads every mod live
+            if (MORE_PAGES[i] == Page.PRESETS) { // new: Module Presets (2.34)
                 float nw = 22, nx = x + 20 + net.slimeclient.games.Gfx.width(MORE_TEXT[i][0], 1.05f) + 6;
                 roundRect(ctx, nx, yy + h / 2 - 9, nw, 9, 4, alpha(ACCENT, a * 0.2f));
                 text(ctx, "NEW", nx + 4, yy + h / 2 - 7.5f, textAlpha(ACCENT, a), 0.55f, false);

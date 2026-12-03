@@ -580,26 +580,22 @@ final class DevPackTest {
             case 62 -> shot(mc, "wire_1_more.png");
             case 64 -> net.slimeclient.gui.SlimeWireScreen.open(g);
             // the mod list: Modrinth popular, a search + Add, then CurseForge
-            case 124 -> shot(mc, "wire_2_popular.png");
-            case 126 -> { if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) s.testSearch("mod menu", false); }
-            case 186 -> {
+            // 2.34.1: NO RESTART / NEEDS RESTART before adding – nothing is added, the run folder stays clean
+            case 300 -> {
+                shot(mc, "wire_2_popular.png");
+                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: popular checks {}", s.testChecks());
+            }
+            case 302 -> { if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) s.testSearch("iris", false); }
+            case 500 -> {
                 shot(mc, "wire_3_search.png");
-                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: Modrinth add {}", s.testAddFirst());
+                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: iris checks {}", s.testChecks());
             }
-            case 400 -> {
-                shot(mc, "wire_4_mr_added.png");
-                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: Modrinth status {}", s.testStatus());
-            }
-            case 402 -> { if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) s.testSearch("", true); }
-            case 470 -> {
+            case 502 -> { if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) s.testSearch("", true); }
+            case 700 -> {
                 shot(mc, "wire_5_cf.png");
-                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) s.testSearch("journeymap", true);
+                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: CurseForge checks {}", s.testChecks());
             }
-            case 530 -> { if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: CurseForge add {}", s.testAddFirst()); }
-            case 760 -> {
-                shot(mc, "wire_6_cf_added.png");
-                if (mc.gui.screen() instanceof net.slimeclient.gui.SlimeWireScreen s) SlimeClient.LOG.info("Wire test: CurseForge status {}", s.testStatus());
-            }
+            case 702 -> mc.stop();
             case 762 -> {
                 java.util.List<java.nio.file.Path> jars = new java.util.ArrayList<>();
                 for (String p : System.getProperty("slimeclient.wirejars", "").split(";")) if (!p.isBlank()) jars.add(java.nio.file.Path.of(p.trim()));
