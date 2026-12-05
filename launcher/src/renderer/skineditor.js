@@ -39,10 +39,34 @@
     });
   }
 
+  // ------------------------------------------------------------------ mirror (2.35): the same pixel on the other side of the body
+  // Head, body, hat, jacket: mirrored inside the same box (front/back/top/bottom flipped, right side <-> left side).
+  // Arms and legs: right <-> left limb, the same face flipped, its right side <-> the other limb's left side.
+  const swapSide = (n) => n.replace(/^Right /, '\u0000').replace(/^Left /, 'Right ').replace('\u0000', 'Left ');
+  const swapFace = (n) => (n === 'Right' ? 'Left' : n === 'Left' ? 'Right' : n);
+  function mirrorPx(x, y) {
+    const f = FACES[faceAt[y * S + x]];
+    if (!f) return null;
+    const g = FACES.find((o) => o.part === swapSide(f.part) && o.face === swapFace(f.face));
+    if (!g || g.w !== f.w || g.h !== f.h) return null;
+    return [g.x + (f.w - 1 - (x - f.x)), g.y + (y - f.y)];
+  }
+  /** the brush's pixels, plus their mirror images when Mirror is on */
+  function brushAll(x, y) {
+    const px = brush(x, y);
+    if (!st.mirror) return px;
+    const seen = new Set(px.map(([a, b]) => b * S + a)), out = [...px];
+    for (const [a, b] of px) {
+      const m = mirrorPx(a, b);
+      if (m && !seen.has(m[1] * S + m[0])) { seen.add(m[1] * S + m[0]); out.push(m); }
+    }
+    return out;
+  }
+
   // ------------------------------------------------------------------ state
   const st = {
     layers: [], active: 0, tool: 'pencil', size: 1, color: '#3aa0ff', variant: 'classic', name: '',
-    target: 'base', showOuter: true, undo: [], redo: [], dirty: false, done: null, recent: [],
+    target: 'base', showOuter: true, undo: [], redo: [], dirty: false, done: null, recent: [], mirror: false, strokes: 0,
   };
   const TOOLS = [
     ['pencil', 'Pencil', 'B', '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'],
@@ -154,8 +178,13 @@
     const l = activeLayer();
     if (!l) return;
     if (st.tool === 'picker' || e.altKey) return pick(x, y);
-    if (st.tool === 'fill') return fill(x, y, e.shiftKey);
-    for (const [px, py] of brush(x, y)) {
+    if (st.tool === 'fill') {
+      fill(x, y, e.shiftKey);
+      const m = st.mirror && !e.shiftKey ? mirrorPx(x, y) : null;
+      if (m) fill(m[0], m[1], false);
+      return;
+    }
+    for (const [px, py] of brushAll(x, y)) {
       const k = py * S + px;
       if ((st.tool === 'shade' || st.tool === 'noise') && strokeDone.has(k)) continue;
       strokeDone.add(k);
@@ -222,6 +251,7 @@
             <button class="se-ic" data-act="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
             <button class="se-ic" data-act="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
             <span class="se-sep"></span>
+            <button class="btn btn-ghost se-sm se-hist-btn" data-act="history">History</button>
             <button class="btn btn-ghost se-sm" data-act="import">Add PNG as layer</button>
             <button class="btn btn-ghost se-sm" data-act="export">Save PNG</button>
             <button class="btn btn-accent se-use" data-act="use">Use skin</button>
@@ -234,6 +264,13 @@
             <canvas class="se-flat"></canvas>
             <div class="se-hover"></div>
             <div class="se-draft"></div>
+            <div class="se-history">
+              <div class="se-hist-head"><b>History</b><button class="btn btn-accent se-sm" data-act="saveversion">Save version</button><button class="se-x" data-act="history" title="Close">✕</button></div>
+              <div class="se-label">Versions of this drawing</div>
+              <div class="se-versions"></div>
+              <div class="se-label">Skins you used</div>
+              <div class="se-used"></div>
+            </div>
           </section>
           <section class="se-3d-wrap">
             <canvas class="se-3d"></canvas>
@@ -280,6 +317,12 @@
       b.onclick = () => setTool(id);
       tools.append(b);
     }
+    const mb = document.createElement('button');
+    mb.className = 'se-tool se-mirror';
+    mb.title = 'Mirror – paint both sides at once (M)';
+    mb.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7L4 12l5 5z"/><path d="M15 7l5 5-5 5z"/></svg><kbd>M</kbd>';
+    mb.onclick = () => setMirror(!st.mirror);
+    tools.append(mb);
     const pal = $('.se-palette', root);
     for (const c of PALETTE) {
       const b = document.createElement('button');
@@ -377,6 +420,12 @@
     root.querySelectorAll('.se-tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
     flat.style.cursor = t === 'picker' ? 'copy' : 'crosshair';
   }
+  function setMirror(on) {
+    st.mirror = on;
+    root.querySelector('.se-mirror').classList.toggle('on', on);
+    drawFlat();
+    toast2(on ? 'Mirror on – the other arm, leg or side is painted too' : 'Mirror off');
+  }
   function seg(which, v) {
     if (which === 'target') {
       st.target = v;
@@ -402,6 +451,8 @@
       case 'use': return use();
       case 'export': return exportPng();
       case 'import': return importLayer();
+      case 'history': return toggleHistory();
+      case 'saveversion': return saveVersion(true);
       case 'addlayer':
         pushUndo();
         L.splice(i, 0, newLayer(`Layer ${L.length + 1}`));
@@ -510,7 +561,9 @@
     }
     // face outlines; the hovered face stands out
     const hf = hoverPx ? faceAt[hoverPx[1] * S + hoverPx[0]] : -1;
+    const mp = st.mirror && hoverPx ? mirrorPx(hoverPx[0], hoverPx[1]) : null, mf = mp ? faceAt[mp[1] * S + mp[0]] : -1;
     FACES.forEach((f, i) => {
+      if (i === mf && i !== hf) { fg.strokeStyle = 'rgba(77,184,255,0.8)'; fg.lineWidth = 2; fg.strokeRect(ox + f.x * scale + 0.5, oy + f.y * scale + 0.5, f.w * scale - 1, f.h * scale - 1); return; }
       fg.strokeStyle = i === hf ? 'rgba(124,255,107,0.9)' : f.outer ? 'rgba(120,160,255,0.22)' : 'rgba(255,255,255,0.16)';
       fg.lineWidth = i === hf ? 2 : 1;
       fg.strokeRect(ox + f.x * scale + 0.5, oy + f.y * scale + 0.5, f.w * scale - 1, f.h * scale - 1);
@@ -519,6 +572,11 @@
     if (hoverPx && st.tool !== 'fill' && st.tool !== 'picker') {
       fg.fillStyle = st.tool === 'eraser' ? 'rgba(255,93,108,0.35)' : st.color + '99';
       for (const [px, py] of brush(hoverPx[0], hoverPx[1])) fg.fillRect(ox + px * scale, oy + py * scale, scale, scale);
+      if (st.mirror) {
+        fg.globalAlpha = 0.55;
+        for (const [px, py] of brushAll(hoverPx[0], hoverPx[1]).slice(brush(hoverPx[0], hoverPx[1]).length)) fg.fillRect(ox + px * scale, oy + py * scale, scale, scale);
+        fg.globalAlpha = 1;
+      }
     }
     if (hoverPx) {
       fg.strokeStyle = '#fff';
@@ -557,6 +615,7 @@
     if (['pencil', 'fill'].includes(st.tool)) remember(st.color);
     renderLayers();
     saveDraft();
+    if (++st.strokes % 25 === 0) saveVersion(false);
   }
   function flatEvents() {
     flat.addEventListener('mousedown', (e) => {
@@ -740,7 +799,7 @@
       } catch {}
     }, 400);
   }
-  async function loadDraft(d) {
+  async function loadDraft(d, keepUndo) {
     const layers = [];
     for (const x of d.layers) {
       const l = newLayer(x.name);
@@ -754,7 +813,7 @@
     st.name = d.name || '';
     $('.se-name', root).value = st.name;
     buildFaces(st.variant === 'slim');
-    st.undo = []; st.redo = [];
+    if (!keepUndo) { st.undo = []; st.redo = []; }
     syncSegs();
     changed(true);
   }
@@ -772,6 +831,94 @@
     $('.se-x', box).onclick = () => box.classList.remove('show');
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ------------------------------------------------------------------ history (2.35): versions of the drawing + the skins you used
+  const VERSIONS = 'slime.skinVersions';
+  const versions = () => { try { return JSON.parse(localStorage.getItem(VERSIONS) || '[]'); } catch { return []; } };
+  function saveVersion(byHand) {
+    composite();
+    const v = {
+      at: Date.now(), name: st.name, variant: st.variant, active: st.active, auto: !byHand, preview: comp.toDataURL(),
+      layers: st.layers.map((l) => ({ name: l.name, visible: l.visible, opacity: l.opacity, png: l.c.toDataURL() })),
+    };
+    let list = versions();
+    // the same picture twice is kept once
+    if (list[0] && list[0].preview === v.preview) { if (!byHand) return; list.shift(); }
+    // hand-saved versions stay; the automatic ones make room first (30 at most)
+    list.unshift(v);
+    while (list.length > 30) { const i = list.map((x) => x.auto).lastIndexOf(true); list.splice(i >= 0 ? i : list.length - 1, 1); }
+    for (;;) {
+      try { localStorage.setItem(VERSIONS, JSON.stringify(list)); break; } catch { if (list.length <= 1) break; list.pop(); }
+    }
+    if (byHand) toast2('Version saved – find it under History');
+    if (root.querySelector('.se-history').classList.contains('show')) renderHistory();
+  }
+  function toggleHistory() {
+    const h = root.querySelector('.se-history');
+    h.classList.toggle('show');
+    root.querySelector('.se-hist-btn').classList.toggle('on', h.classList.contains('show'));
+    if (h.classList.contains('show')) renderHistory();
+  }
+  const ago = (t) => {
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+  };
+  function tile(src, title, sub, btns) {
+    const t = document.createElement('div');
+    t.className = 'se-htile';
+    t.innerHTML = `<div class="se-hpic"><img alt="" /></div><div class="se-hinfo"><b></b><small></small></div><div class="se-hbtns"></div>`;
+    headPreview(src).then((u) => ($('img', t).src = u));
+    $('b', t).textContent = title;
+    $('small', t).textContent = sub;
+    for (const [label, fn, accent] of btns) {
+      const b = document.createElement('button');
+      b.className = 'btn se-sm ' + (accent ? 'btn-accent' : 'btn-ghost');
+      b.textContent = label;
+      b.onclick = fn;
+      $('.se-hbtns', t).append(b);
+    }
+    return t;
+  }
+  /** a small front view (head + body + arms + legs) of a skin, for the history list */
+  async function headPreview(src) {
+    const c = await toCanvas(src), o = document.createElement('canvas');
+    o.width = 16; o.height = 32;
+    const g = o.getContext('2d');
+    g.drawImage(c, 8, 8, 8, 8, 4, 0, 8, 8); g.drawImage(c, 40, 8, 8, 8, 4, 0, 8, 8);
+    g.drawImage(c, 20, 20, 8, 12, 4, 8, 8, 12);
+    g.drawImage(c, 44, 20, 4, 12, 0, 8, 4, 12); g.drawImage(c, 36, 52, 4, 12, 12, 8, 4, 12);
+    g.drawImage(c, 4, 20, 4, 12, 4, 20, 4, 12); g.drawImage(c, 20, 52, 4, 12, 8, 20, 4, 12);
+    return o.toDataURL();
+  }
+  async function renderHistory() {
+    const vb = root.querySelector('.se-versions'), ub = root.querySelector('.se-used');
+    vb.innerHTML = ''; ub.innerHTML = '';
+    const list = versions();
+    if (!list.length) vb.innerHTML = '<div class="se-hempty">Every 25 strokes a version is kept by itself – or press Save version.</div>';
+    list.forEach((v, i) => vb.append(tile(v.preview, (v.name || 'Skin') + (v.auto ? '' : ' ★'), `${ago(v.at)} · ${v.layers.length} layer${v.layers.length === 1 ? '' : 's'}`, [
+      ['Open', async () => { pushUndo(); await loadDraft(v, true); toast2('Version opened – Ctrl+Z takes you back'); }, true],
+      ['+ Layer', async () => { pushUndo(); st.layers.splice(st.active, 0, newLayer(`${v.name || 'Version'} (${ago(v.at)})`, await toCanvas(v.preview))); changed(true); }],
+      ['✕', () => { const l = versions(); l.splice(i, 1); try { localStorage.setItem(VERSIONS, JSON.stringify(l)); } catch {} renderHistory(); }],
+    ])));
+    let used = [];
+    try { used = await api.skins.library(); } catch {}
+    const cur = typeof state !== 'undefined' && state.skin ? [{ image: state.skin, variant: state.profile && state.profile.slim ? 'slim' : 'classic', name: 'Worn now' }] : [];
+    used = [...cur, ...used.filter((s) => !cur.length || s.image !== cur[0].image)];
+    if (!used.length) ub.innerHTML = '<div class="se-hempty">Skins you apply in the launcher show up here.</div>';
+    for (const s of used) ub.append(tile(s.image, s.name || 'Skin', s.variant === 'slim' ? '3 px arms' : '4 px arms', [
+      ['Open', async () => {
+        pushUndo();
+        st.variant = s.variant === 'slim' ? 'slim' : 'classic';
+        buildFaces(st.variant === 'slim');
+        st.layers = [newLayer('Paint'), newLayer(s.name || 'Skin', await toCanvas(s.image))];
+        st.active = 0;
+        syncSegs();
+        changed(true);
+        toast2(`"${s.name || 'Skin'}" opened – Ctrl+Z takes you back`);
+      }, true],
+      ['+ Layer', async () => { pushUndo(); st.layers.splice(st.active, 0, newLayer(s.name || 'Skin', await toCanvas(s.image))); changed(true); toast2('Added as a layer'); }],
+    ]));
+  }
 
   // ------------------------------------------------------------------ images in and out
   const img = (src) => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
@@ -847,6 +994,7 @@
       if (f.outer) continue;
       for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) if (compData[(y * S + x) * 4 + 3] < 255) holes++;
     }
+    saveVersion(false);
     const image = comp.toDataURL('image/png');
     const done = st.done;
     st.dirty = false;
@@ -877,6 +1025,7 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = TOOLS.find((x) => x[2].toLowerCase() === k);
     if (t) { setTool(t[0]); e.stopPropagation(); return; }
+    if (k === 'm') { setMirror(!st.mirror); e.stopPropagation(); return; }
     if (k === '[') { seg('size', Math.max(1, st.size - 1)); return; }
     if (k === ']') { seg('size', Math.min(3, st.size + 1)); return; }
     if (k === 'h') { st.showOuter = !st.showOuter; if (viewer) viewer.playerObject.skin.setOuterLayerVisible(st.target === 'outer' || st.showOuter); toast2(st.showOuter ? '2nd layer shown' : '2nd layer hidden'); return; }

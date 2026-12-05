@@ -32,6 +32,7 @@ public class SlimeClient {
     private static KeyMapping emoteKey;
     public static KeyMapping customEmoteKey;
     public static KeyMapping mapKey;
+    public static KeyMapping clanKey;
     public static KeyMapping clipKey, waypointKey, waypointsKey, photoKey, sortKey, replayKey, replaysKey, replayMarkerKey;
 
     /** Called once by the loader entry (fabric.FabricEntry / fml.FmlEntry). */
@@ -64,6 +65,8 @@ public class SlimeClient {
                 "key.slimeclient.map", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, CATEGORY));
         customEmoteKey = net.slimeclient.platform.Platform.key(new KeyMapping(
                 "key.slimeclient.customemote", InputConstants.Type.KEYSYM, 72 /* H */, CATEGORY));
+        clanKey = net.slimeclient.platform.Platform.key(new KeyMapping(
+                "key.slimeclient.clan", InputConstants.Type.KEYSYM, 89 /* Y */, CATEGORY));
 
         net.slimeclient.module.impl.ChatTools.ChatMacros.registerKeys(CATEGORY);
 
@@ -139,6 +142,10 @@ public class SlimeClient {
                     net.slimeclient.util.McCompat.setScreen(new net.slimeclient.gui.WorldMapScreen());
             }
             net.slimeclient.world.WorldMap.tick(client);
+            // 2.35: the clan chat + Clan Wars
+            while (clanKey.consumeClick()) {
+                if (net.slimeclient.util.McCompat.screen() == null) net.slimeclient.util.McCompat.setScreen(new net.slimeclient.gui.ClanScreen(null));
+            }
             while (waypointsKey.consumeClick()) {
                 if (net.slimeclient.util.McCompat.screen() == null)
                     net.slimeclient.util.McCompat.setScreen(new net.slimeclient.gui.WaypointsScreen(null, false));
@@ -153,6 +160,7 @@ public class SlimeClient {
             net.slimeclient.net.PvpStats.tick(client);
             net.slimeclient.net.Rewards.tick(client);
             net.slimeclient.net.Party.tick(client);
+            net.slimeclient.net.Clan.tick(client);
             net.slimeclient.world.Waypoints.tick(client);
             net.slimeclient.util.ClipRecorder.tick(client);
             net.slimeclient.emote.Emotes.tick(client);

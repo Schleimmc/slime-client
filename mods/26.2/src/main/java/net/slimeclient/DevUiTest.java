@@ -181,6 +181,10 @@ final class DevUiTest {
             DevRewardsTest.tick(mc, world);
             return;
         }
+        if (DevClanTest.ON) {
+            DevClanTest.tick(mc, world);
+            return;
+        }
         // keep hovering for the third-person shots (26.1 drops creative flight after the teleport)
         if (world > 52 && world < 272 && mc.player != null) {
             mc.player.getAbilities().flying = true;

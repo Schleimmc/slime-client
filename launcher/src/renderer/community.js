@@ -27,6 +27,7 @@
     tab = t;
     $$('#cm-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === t));
     clearInterval(tradeTimer);
+    stopClanTimer();
     render();
   }
   tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.t); });
@@ -101,47 +102,227 @@
     });
   }
 
-  function clan(v, admin) {
+  // ---- 2.35: clans that are worth it – levels + perks, roles (leader / moderators), the clan chat, join requests, a clan
+  // browser and Clan Wars (a war of the week picked by the server, challenges by the leader and moderators)
+  const CL_ICON = { slime: '🟢', sword: '⚔️', crown: '👑', fire: '🔥', skull: '💀', star: '⭐', shield: '🛡️', bolt: '⚡', heart: '❤️', moon: '🌙', gem: '💎', dragon: '🐉' };
+  const icon = (id) => CL_ICON[id] || CL_ICON.slime;
+  const ROLE = { leader: 'Leader', mod: 'Moderator', member: 'Member' };
+  let clanSub = 'overview', clanTimer = null, lastV = null, warPick = null;
+  const manage = (c) => c.role === 'leader' || c.role === 'mod';
+  const stopClanTimer = () => { clearInterval(clanTimer); clanTimer = null; };
+
+  function clanBrowser(v, list) {
+    const mineReq = new Set(v.requested || []);
+    return `<div class="cm-card"><h4>Find a clan <small>${list.length} clan${list.length === 1 ? '' : 's'}</small></h4>
+      <div class="input-row"><input class="input" id="clb-q" placeholder="Search a name or tag" spellcheck="false"></div>
+      <div class="cm-list clb-list">${list.length ? list.map((k) => `<div class="cm-li clb-li"><span class="clb-ic">${icon(k.icon)}</span><span class="cm-tag" style="--c:${esc(k.color)}">[${esc(k.tag)}]</span>
+        <div class="clb-main"><b>${esc(k.name)}</b><small>${k.desc ? esc(k.desc) : `led by ${esc(k.leader)}`}</small></div>
+        <span class="clb-stats">Lv ${k.level} · ${k.members}/${k.cap} · ${k.wins}W ${k.losses}L</span>
+        ${k.join === 'open' ? `<button class="btn btn-gold" data-join="${esc(k.id)}">Join</button>`
+          : k.join === 'request' ? (mineReq.has(k.id) ? `<button class="btn btn-ghost" data-unjoin="${esc(k.id)}">Asked ✓</button>` : `<button class="btn btn-ghost" data-join="${esc(k.id)}">Ask to join</button>`)
+          : '<span class="clb-inv">Invite only</span>'}</div>`).join('') : '<p class="cm-muted">No clans yet – start the first one!</p>'}</div></div>`;
+  }
+
+  async function clan(v, admin) {
     if (admin !== undefined) adminCl = admin;
+    lastV = v;
+    stopClanTimer();
     const c = v.clan;
     if (!c) {
-      body.innerHTML = ownerClans() + `${v.invites.length ? `<div class="cm-card"><h4>Clan invites</h4><div class="cm-list">${v.invites.map((i) => `<div class="cm-li"><span class="cm-tag" style="--c:${esc(i.color)}">[${esc(i.tag)}]</span><b>${esc(i.name)}</b><span>${i.members} members · from ${esc(i.leader)}</span>
+      const list = await req('GET', '/api/clans').then((r) => r.clans).catch(() => []);
+      body.innerHTML = ownerClans() + `${v.invites.length ? `<div class="cm-card"><h4>Clan invites</h4><div class="cm-list">${v.invites.map((i) => `<div class="cm-li"><span class="clb-ic">${icon(i.icon)}</span><span class="cm-tag" style="--c:${esc(i.color)}">[${esc(i.tag)}]</span><b>${esc(i.name)}</b><span>${i.members} members · from ${esc(i.leader)}</span>
           <button class="btn btn-ghost" data-answer="${esc(i.id)}" data-yes="0">No</button><button class="btn btn-gold" data-answer="${esc(i.id)}" data-yes="1">Join</button></div>`).join('')}</div></div>` : ''}
-        <div class="cm-card"><h4>Start a clan <small>${pts(v.price)} Slimepoints${v.pricePlus && v.price > v.pricePlus ? ` (${pts(v.pricePlus)} with Slime+)` : ''} · up to ${v.max} members</small></h4>
+        <div class="cm-card cl-why"><h4>Why a clan?</h4><div class="cl-perkgrid">
+          <div><b>+30 %</b><span>more Slimepoints for play time at clan level 30 (+1 % per level)</span></div>
+          <div><b>+25 %</b><span>more when clanmates play at the same time (+5 % each)</span></div>
+          <div><b>Every Monday</b><span>a clan chest for everyone active – the leader and moderators get paid per active member</span></div>
+          <div><b>Clan Wars</b><span>a war every week plus challenges – Slimepoints for everyone who helps</span></div></div></div>
+        <div class="cm-card"><h4>Start a clan <small>${pts(v.price)} Slimepoints${v.pricePlus && v.price > v.pricePlus ? ` (${pts(v.pricePlus)} with Slime+)` : ''} · ${v.max} members, more with every level</small></h4>
           <p>Your clan's tag shows in front of your members' names in game – like <span class="cm-tag" style="--c:#7CFF6B">[SLM]</span> Steve.</p>
           <div class="cm-form"><label>Name<input class="input" id="cl-name" maxlength="24" placeholder="Slime Squad"></label>
             <label>Tag<input class="input" id="cl-tag" maxlength="5" placeholder="SLM" style="text-transform:uppercase"></label>
             <label>Colour<input type="color" id="cl-color" value="#7cff6b"></label>
-            <button class="btn btn-gold" id="cl-create">Start clan</button></div></div>`;
-      $('#cl-create').onclick = (e) => act(e.target, async () => clan(await req('POST', '/api/clan/create', { name: $('#cl-name').value, tag: $('#cl-tag').value, color: $('#cl-color').value })));
+            <label class="wide">Icon<div class="cl-icons" id="cl-icons">${(v.icons || Object.keys(CL_ICON)).map((k, i) => `<button class="cl-icon${i === 0 ? ' on' : ''}" data-icon="${k}">${icon(k)}</button>`).join('')}</div></label>
+            <button class="btn btn-gold" id="cl-create">Start clan</button></div></div>
+        ${clanBrowser(v, list)}`;
+      let pickIcon = 'slime';
+      $$('#cl-icons .cl-icon').forEach((b) => (b.onclick = (e) => { e.preventDefault(); pickIcon = b.dataset.icon; $$('#cl-icons .cl-icon').forEach((x) => x.classList.toggle('on', x === b)); }));
+      $('#cl-create').onclick = (e) => act(e.target, async () => clan(await req('POST', '/api/clan/create', { name: $('#cl-name').value, tag: $('#cl-tag').value, color: $('#cl-color').value, icon: pickIcon })));
       $$('[data-answer]', body).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/answer', { id: b.dataset.answer, accept: b.dataset.yes === '1' })))));
+      bindBrowser(list);
       bindOwnerClans(v);
       return;
     }
-    body.innerHTML = ownerClans() + `<div class="cm-card cm-clanhead" style="--c:${esc(c.color)}"><div class="cm-bigtag">[${esc(c.tag)}]</div><div><h3>${esc(c.name)}</h3><p>${c.members.length} member${c.members.length === 1 ? '' : 's'} · leader ${esc(c.leader)}</p></div>
+    const lvlPct = c.xpTo ? Math.round(((c.xp - c.xpFrom) / (c.xpTo - c.xpFrom)) * 100) : 100;
+    const incoming = c.wars.filter((w) => w.incoming).length;
+    const subs = [['overview', 'Overview'], ['chat', 'Chat'], ['wars', `Clan Wars${incoming ? ` <i class="cl-badge">${incoming}</i>` : ''}`], ['members', `Members${c.requests.length ? ` <i class="cl-badge">${c.requests.length}</i>` : ''}`], ['settings', 'Settings']];
+    body.innerHTML = ownerClans() + `<div class="cm-card cm-clanhead" style="--c:${esc(c.color)}"><div class="cl-bigicon">${icon(c.icon)}</div><div class="cm-bigtag">[${esc(c.tag)}]</div>
+        <div class="cl-headmain"><h3>${esc(c.name)} <span class="cl-role cl-role-${c.role}">${ROLE[c.role]}</span></h3>
+          <p>${c.desc ? `${esc(c.desc)} · ` : ''}${c.members.length}/${c.cap} members · ${c.wins}W ${c.losses}L${c.draws ? ` ${c.draws}D` : ''} · leader ${esc(c.leader)}</p>
+          <div class="cl-level"><b>Level ${c.level}</b><div class="cl-bar"><i style="width:${lvlPct}%"></i></div><small>${c.xpTo ? `${pts(c.xp - c.xpFrom)} / ${pts(c.xpTo - c.xpFrom)} XP` : 'max level'}</small></div></div>
         <label class="switch-row cm-showtag"><span>Others see my tag</span><input type="checkbox" id="cl-show" ${v.showTag ? 'checked' : ''}><i class="switch"></i></label></div>
-      <div class="cm-grid2"><div class="cm-card"><h4>Members</h4><div class="cm-list">${c.members.map((m) => `<div class="cm-li"><i class="cm-dot${m.online ? ' on' : ''}"></i><b>${esc(m.name)}</b><span>${m.leader ? 'Leader' : ''}</span>
-          ${c.mine && !m.leader ? `<button class="btn btn-ghost" data-lead="${esc(m.name)}" title="Make leader">👑</button><button class="btn btn-ghost" data-kick="${esc(m.name)}">Kick</button>` : ''}</div>`).join('')}
-          ${c.invited.map((n) => `<div class="cm-li dim"><b>${esc(n)}</b><span>invited</span>${c.mine ? `<button class="btn btn-ghost" data-kick="${esc(n)}">Take back</button>` : ''}</div>`).join('')}</div></div>
-        <div class="cm-card"><h4>${c.mine ? 'Leader tools' : 'Clan'}</h4>
-          ${c.mine ? `<div class="input-row"><input class="input" id="cl-inv" placeholder="Minecraft name" spellcheck="false"><button class="btn btn-gold" id="cl-invite">Invite</button></div>
-            <div class="input-row"><span class="cm-muted">Tag colour</span><input type="color" id="cl-recolor" value="${esc(c.color)}"></div>
-            <div class="input-row"><button class="btn btn-ghost danger" id="cl-disband">Disband clan</button></div>` : ''}
-          <div class="input-row"><button class="btn btn-ghost" id="cl-leave">Leave clan</button></div>
-          <p class="cm-muted">In game you can hide everyone's clan tags: Slime menu → Slime Nametags → Clan Tags.</p></div></div>
-      ${c.mine ? styleCard(c) : ''}`;
-    bindOwnerClans(v);
-    tagAnim(c);
-    if (c.mine) bindStyle(c);
+      ${c.motd ? `<div class="cl-motd" style="--c:${esc(c.color)}">📌 ${esc(c.motd)}</div>` : ''}
+      <div class="seg cl-subs">${subs.map(([id, n]) => `<button data-sub="${id}" class="${clanSub === id ? 'active' : ''}">${n}</button>`).join('')}</div>
+      <div id="cl-sub"></div>`;
+    $$('.cl-subs button', body).forEach((b) => (b.onclick = () => { clanSub = b.dataset.sub; clan(lastV); }));
     $('#cl-show').onchange = (e) => act(null, async () => { await req('POST', '/api/clan/showtag', { show: e.target.checked }); toast(e.target.checked ? 'Others see your clan tag' : 'Your clan tag is hidden', 'ok'); });
-    $('#cl-leave').onclick = (e) => { if (confirm('Leave the clan?')) act(e.target, async () => clan(await req('POST', '/api/clan/leave'))); };
-    if (c.mine) {
-      $('#cl-invite').onclick = (e) => act(e.target, async () => { clan(await req('POST', '/api/clan/invite', { name: $('#cl-inv').value.trim() })); toast('Invite sent', 'ok'); });
-      $('#cl-recolor').onchange = (e) => act(null, async () => clan(await req('POST', '/api/clan/edit', { color: e.target.value })));
-      $('#cl-disband').onclick = (e) => { if (confirm(`Disband ${c.name}? Everyone is taken out.`)) act(e.target, async () => clan(await req('POST', '/api/clan/disband'))); };
-      $$('[data-kick]', body).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/kick', { name: b.dataset.kick })))));
-      $$('[data-lead]', body).forEach((b) => (b.onclick = () => { if (confirm(`Make ${b.dataset.lead} the leader?`)) act(b, async () => clan(await req('POST', '/api/clan/edit', { leader: b.dataset.lead }))); }));
+    bindOwnerClans(v);
+    const box = $('#cl-sub');
+    if (clanSub === 'chat') chatTab(c, box);
+    else if (clanSub === 'wars') warsTab(v, c, box);
+    else if (clanSub === 'members') membersTab(c, box);
+    else if (clanSub === 'settings') settingsTab(v, c, box);
+    else overviewTab(c, box);
+    tagAnim(c);
+  }
+
+  function bindBrowser(list) {
+    const q = $('#clb-q');
+    if (q) q.oninput = () => $$('.clb-li', body).forEach((li, i) => { const k = list[i]; li.style.display = !q.value || `${k.name} ${k.tag}`.toLowerCase().includes(q.value.toLowerCase()) ? '' : 'none'; });
+    $$('[data-join]', body).forEach((b) => (b.onclick = () => act(b, async () => { const r = await req('POST', '/api/clan/join', { id: b.dataset.join }); toast(r.clan ? `Welcome to [${r.clan.tag}]!` : 'Asked to join – the leader decides', 'ok'); clan(r); })));
+    $$('[data-unjoin]', body).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/join/cancel', { id: b.dataset.unjoin })))));
+  }
+
+  const warCard = (w, c) => {
+    const tot = w.me.score + w.them.score, mePct = tot ? Math.round((w.me.score / tot) * 100) : 50;
+    const lead = w.me.score > w.them.score ? 'cl-ahead' : w.me.score < w.them.score ? 'cl-behind' : '';
+    if (w.state === 'pending') {
+      return `<div class="cl-war pending"><div class="cl-war-top"><b>${w.incoming ? `⚔ [${esc(w.them.tag)}] ${esc(w.them.name)} challenges you` : `Waiting for [${esc(w.them.tag)}] ${esc(w.them.name)}`}</b>
+        <span>${esc(w.catName)} · ${w.days} day${w.days === 1 ? '' : 's'}${w.by ? ` · by ${esc(w.by)}` : ''} · answer within ${left(w.expires)}</span></div>
+        ${manage(c) ? (w.incoming ? `<div class="input-row"><button class="btn btn-gold" data-war-yes="${esc(w.id)}">Accept</button><button class="btn btn-ghost" data-war-no="${esc(w.id)}">Decline</button></div>`
+          : `<div class="input-row"><button class="btn btn-ghost" data-war-cancel="${esc(w.id)}">Take back</button></div>`) : ''}</div>`;
     }
+    return `<div class="cl-war ${lead}"><div class="cl-war-top"><b>${w.kind === 'weekly' ? 'Clan War of the week' : 'Challenge'} · ${esc(w.catName)}</b><span>ends in ${left(w.end)}</span></div>
+      <div class="cl-vs"><div class="cl-side" style="--c:${esc(w.me.color)}"><span>${icon(w.me.icon)} [${esc(w.me.tag)}]</span><b>${esc(w.me.scoreText)}</b></div><i>VS</i>
+        <div class="cl-side them" style="--c:${esc(w.them.color)}"><b>${esc(w.them.scoreText)}</b><span>[${esc(w.them.tag)}] ${icon(w.them.icon)}</span></div></div>
+      <div class="cl-warbar" style="--a:${esc(w.me.color)};--b:${esc(w.them.color)}"><i style="width:${mePct}%"></i></div>
+      ${w.top.length ? `<div class="cl-top">${w.top.map((t) => `<span class="${t.mine ? 'me' : ''}">${esc(t.name)} <b>${esc(t.value)}</b></span>`).join('')}</div>` : '<p class="cm-muted">Nobody scored yet – play to put points on the board.</p>'}</div>`;
+  };
+  function bindWars(c) {
+    $$('[data-war-yes]', body).forEach((b) => (b.onclick = () => act(b, async () => { clan(await req('POST', '/api/clan/war/answer', { id: b.dataset.warYes, accept: true })); toast('Clan War on – good luck!', 'ok'); })));
+    $$('[data-war-no]', body).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/war/answer', { id: b.dataset.warNo, accept: false })))));
+    $$('[data-war-cancel]', body).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/war/cancel', { id: b.dataset.warCancel })))));
+  }
+
+  function overviewTab(c, box) {
+    const p = c.perks;
+    box.innerHTML = `<div class="cm-grid2"><div class="cm-card"><h4>Clan perks <small>level ${c.level}</small></h4><div class="cl-perks">
+        <div><b>+${p.spBonus} %</b><span>Slimepoints for play time</span></div>
+        <div class="${p.squadNow ? 'live' : ''}"><b>+${p.squadNow} %</b><span>squad bonus now – +5 % per clanmate playing (max +${p.squadMax} %)</span></div>
+        <div><b>${p.cap}</b><span>member slots</span></div>
+        <div><b>${pts(p.chestPer)}</b><span>Slimepoints clan chest every Monday for each active member</span></div>
+        ${c.role === 'leader' ? `<div><b>${p.leaderPer} SP</b><span>for you as leader per active member every Monday</span></div>` : c.role === 'mod' ? `<div><b>${p.modPer} SP</b><span>for you as moderator per active member every Monday</span></div>` : ''}
+        <div class="${p.styleFree ? 'live' : 'dim'}"><b>${p.styleFree ? '✓' : `Lv ${p.styleLevel}`}</b><span>moving clan tag style without Slime+</span></div></div>
+        <p class="cm-muted">Clan XP comes from your members' play time (+2 per 10 min), quests (+10) and Clan Wars (+100 to +400). Active = 1 h played that week.${c.lastWeek ? ` Last Monday: ${c.lastWeek.active} active.` : ''}</p></div>
+      <div class="cm-card"><h4>Clan Wars <small>${c.wins}W ${c.losses}L</small></h4>${c.wars.length ? c.wars.map((w) => warCard(w, c)).join('') : `<p class="cm-muted">No war right now. Every Monday the server pairs clans for the Clan War of the week${manage(c) ? ' – or challenge a clan yourself in the Clan Wars tab' : ''}.</p>`}</div></div>
+      <div class="cm-card"><h4>Latest in the chat</h4><div class="cl-chat small">${chatLines(c.chat.slice(-6), c)}</div></div>`;
+    bindWars(c);
+  }
+
+  const chatLines = (list, c) => (list.length ? list.map((m) => m.sys ? `<div class="cl-msg sys">${esc(m.text)}</div>`
+    : `<div class="cl-msg"><b class="cl-r-${m.role || 'member'}">${m.role === 'leader' ? '👑 ' : m.role === 'mod' ? '🛡 ' : ''}${esc(m.name)}</b><span>${esc(m.text)}</span><small>${ago(m.at)}</small>
+      ${manage(c) && (c.role === 'leader' || m.role !== 'leader') ? `<button class="cl-del" data-del="${esc(m.id)}" title="Delete">✕</button>` : ''}</div>`).join('') : '<p class="cm-muted">No messages yet – say hi!</p>');
+  function chatTab(c, box) {
+    box.innerHTML = `<div class="cm-card cl-chatcard"><h4>Clan chat <small>also in game: press Y</small></h4><div class="cl-chat" id="clc-log">${chatLines(c.chat, c)}</div>
+      <div class="input-row"><input class="input" id="clc-in" maxlength="200" placeholder="Message your clan" spellcheck="false"><button class="btn btn-gold" id="clc-send">Send</button></div></div>`;
+    const log = $('#clc-log');
+    log.scrollTop = log.scrollHeight;
+    let last = c.chat.length ? c.chat[c.chat.length - 1].id : '';
+    const show = (r) => {
+      const l = r.chat || [];
+      const nl = l.length ? l[l.length - 1].id : '';
+      if (nl === last) return;
+      last = nl;
+      const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+      log.innerHTML = chatLines(l, c);
+      bindDel();
+      if (stick) log.scrollTop = log.scrollHeight;
+    };
+    const bindDel = () => $$('[data-del]', log).forEach((b) => (b.onclick = () => act(null, async () => { last = '?'; show(await req('POST', '/api/clan/chat/delete', { id: b.dataset.del })); })));
+    bindDel();
+    const send = () => { const t = $('#clc-in').value.trim(); if (!t) return; act($('#clc-send'), async () => { const r = await req('POST', '/api/clan/chat', { text: t }); $('#clc-in').value = ''; show(r); log.scrollTop = log.scrollHeight; }); };
+    $('#clc-send').onclick = send;
+    $('#clc-in').onkeydown = (e) => { if (e.key === 'Enter') send(); };
+    clanTimer = setInterval(async () => {
+      if (!$('#clc-log') || !page.offsetParent || tab !== 'clan') return stopClanTimer();
+      try { show(await req('GET', '/api/clan/chat')); } catch { /* offline for a moment */ }
+    }, 3000);
+  }
+
+  async function warsTab(v, c, box) {
+    const can = manage(c);
+    box.innerHTML = `<div class="cm-grid2"><div class="cm-card"><h4>Wars now</h4>${c.wars.length ? c.wars.map((w) => warCard(w, c)).join('') : '<p class="cm-muted">No war right now.</p>'}
+        <p class="cm-muted">Each war counts what every member does while it runs. Everyone who helps gets Slimepoints – the winners more (more with more members), the leader and moderators a bonus, and both clans get clan XP.</p></div>
+      <div class="cm-card"><h4>History</h4><div class="cm-list">${c.history.length ? c.history.map((h) => `<div class="cm-li"><i class="cl-res ${h.result}">${h.result === 'won' ? 'W' : h.result === 'lost' ? 'L' : 'D'}</i><b>${esc(h.vs)}</b><span>${esc(h.cat)} · ${esc(h.mine)} : ${esc(h.theirs)} · ${ago(h.at)}</span></div>`).join('') : '<p class="cm-muted">No wars fought yet.</p>'}</div></div></div>
+      ${can ? '<div class="cm-card cl-request" id="cl-request"><h4>Request a Clan War</h4><div class="cm-loading">Loading clans…</div></div>' : '<p class="cm-muted">The leader and moderators can challenge other clans.</p>'}`;
+    bindWars(c);
+    if (!can) return;
+    const list = (await req('GET', '/api/clans').then((r) => r.clans).catch(() => [])).filter((k) => !k.mine);
+    warPick = warPick || { id: null, cat: (v.cats[0] || {}).id, days: 3 };
+    const busy = c.wars.some((w) => w.kind === 'challenge');
+    const el = $('#cl-request');
+    if (!el) return;
+    el.innerHTML = `<h4>Request a Clan War <small>pick a clan, the category and how long</small></h4>
+      ${busy ? '<p class="tr-warn">Your clan already has a challenge running or waiting – one at a time (the war of the week does not count).</p>' : ''}
+      <div class="input-row"><input class="input" id="clw-q" placeholder="Search a clan" spellcheck="false"></div>
+      <div class="cl-picklist">${list.length ? list.map((k) => `<button class="cl-pick${warPick.id === k.id ? ' on' : ''}${k.busy ? ' busy' : ''}" data-pick="${esc(k.id)}" ${k.busy ? 'title="Busy with another challenge"' : ''}>
+        <span>${icon(k.icon)}</span><b class="cm-tag" style="--c:${esc(k.color)}">[${esc(k.tag)}]</b><em>${esc(k.name)}</em><small>Lv ${k.level} · ${k.members} members${k.busy ? ' · busy' : ''}</small></button>`).join('') : '<p class="cm-muted">No other clans yet.</p>'}</div>
+      <div class="cl-cats">${v.cats.map((x) => `<button class="cl-cat${warPick.cat === x.id ? ' on' : ''}" data-cat="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+      <div class="input-row"><span class="cm-muted">Duration</span>${[1, 3, 7].map((d) => `<button class="cl-cat${warPick.days === d ? ' on' : ''}" data-days="${d}">${d} day${d === 1 ? '' : 's'}</button>`).join('')}
+        <button class="btn btn-gold" id="clw-send" ${busy ? 'disabled' : ''}>⚔ Send challenge</button></div>`;
+    const q = $('#clw-q');
+    q.oninput = () => $$('.cl-pick', el).forEach((b, i) => { const k = list[i]; b.style.display = !q.value || `${k.name} ${k.tag}`.toLowerCase().includes(q.value.toLowerCase()) ? '' : 'none'; });
+    const sel = (attr, key, conv) => $$(`[data-${attr}]`, el).forEach((b) => (b.onclick = () => { warPick[key] = conv(b.dataset[attr]); $$(`[data-${attr}]`, el).forEach((x) => x.classList.toggle('on', x === b)); }));
+    sel('pick', 'id', String); sel('cat', 'cat', String); sel('days', 'days', Number);
+    $('#clw-send').onclick = (e) => {
+      if (!warPick.id) return toast('Pick a clan first', 'error');
+      act(e.target, async () => { const r = await req('POST', '/api/clan/war/request', warPick); warPick = null; toast('Challenge sent – their leader or a moderator answers', 'ok'); clan(r); });
+    };
+  }
+
+  function membersTab(c, box) {
+    const lead = c.role === 'leader', can = manage(c);
+    box.innerHTML = `<div class="cm-grid2"><div class="cm-card"><h4>Members <small>${c.members.length}/${c.cap} · ${c.members.filter((m) => m.online).length} online</small></h4><div class="cm-list">${c.members.map((m) => `<div class="cm-li"><i class="cm-dot${m.online ? ' on' : ''}"></i><b>${esc(m.name)}</b>
+          <span><i class="cl-role cl-role-${m.role}">${ROLE[m.role]}</i>${m.playing ? ' · in game' : ''}</span>
+          ${lead && m.role !== 'leader' ? `<button class="btn btn-ghost" data-role="${esc(m.name)}" data-to="${m.role === 'mod' ? 'member' : 'mod'}" >${m.role === 'mod' ? 'Remove mod' : 'Make mod'}</button>
+            <button class="btn btn-ghost" data-lead="${esc(m.name)}" title="Make leader">👑</button>` : ''}
+          ${(lead && m.role !== 'leader') || (can && m.role === 'member') ? `<button class="btn btn-ghost" data-kick="${esc(m.name)}">Kick</button>` : ''}</div>`).join('')}
+          ${c.invited.map((n) => `<div class="cm-li dim"><b>${esc(n)}</b><span>invited</span>${can ? `<button class="btn btn-ghost" data-kick="${esc(n)}">Take back</button>` : ''}</div>`).join('')}</div></div>
+        <div class="cm-card"><h4>Grow the clan</h4>
+          ${can ? `<div class="input-row"><input class="input" id="cl-inv" placeholder="Minecraft name" spellcheck="false"><button class="btn btn-gold" id="cl-invite">Invite</button></div>` : '<p class="cm-muted">The leader and moderators invite new members.</p>'}
+          ${can && c.requests.length ? `<h4 style="margin-top:14px">Join requests</h4><div class="cm-list">${c.requests.map((n) => `<div class="cm-li"><b>${esc(n)}</b><span>wants to join</span>
+            <button class="btn btn-ghost" data-req="${esc(n)}" data-yes="0">No</button><button class="btn btn-gold" data-req="${esc(n)}" data-yes="1">Accept</button></div>`).join('')}</div>` : ''}
+          <p class="cm-muted">More members = more squad bonus when you play together, a bigger reward in Clan Wars and${lead ? ' a bigger Monday pay-out for you.' : ' a bigger clan chest.'} Moderators can invite, accept requests, remove members, pin a message and start Clan Wars.</p></div></div>`;
+    $$('[data-kick]', box).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/kick', { name: b.dataset.kick })))));
+    $$('[data-lead]', box).forEach((b) => (b.onclick = () => { if (confirm(`Make ${b.dataset.lead} the leader? You stay a moderator.`)) act(b, async () => clan(await req('POST', '/api/clan/edit', { leader: b.dataset.lead }))); }));
+    $$('[data-role]', box).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/role', { name: b.dataset.role, role: b.dataset.to })))));
+    $$('[data-req]', box).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/requests', { name: b.dataset.req, accept: b.dataset.yes === '1' })))));
+    const inv = $('#cl-invite');
+    if (inv) inv.onclick = (e) => act(e.target, async () => { clan(await req('POST', '/api/clan/invite', { name: $('#cl-inv').value.trim() })); toast('Invite sent', 'ok'); });
+  }
+
+  function settingsTab(v, c, box) {
+    const lead = c.role === 'leader', can = manage(c);
+    box.innerHTML = `<div class="cm-grid2"><div class="cm-card"><h4>${lead ? 'Clan settings' : 'Clan'}</h4>
+        ${can ? `<label class="cl-lab">Pinned message <small>everyone sees it on top and in game</small><div class="input-row"><input class="input" id="cl-motd" maxlength="120" value="${esc(c.motd)}" placeholder="War tonight at 8 pm!"><button class="btn btn-ghost" id="cl-motd-save">Pin</button></div></label>` : ''}
+        ${lead ? `<label class="cl-lab">Description<div class="input-row"><input class="input" id="cl-desc" maxlength="160" value="${esc(c.desc)}" placeholder="What your clan is about"><button class="btn btn-ghost" id="cl-desc-save">Save</button></div></label>
+          <label class="cl-lab">Who can join</label><div class="cl-cats">${[['invite', 'Invite only'], ['request', 'Ask to join'], ['open', 'Open – anyone']].map(([k, n]) => `<button class="cl-cat${c.join === k ? ' on' : ''}" data-joinmode="${k}">${n}</button>`).join('')}</div>
+          <label class="cl-lab">Icon</label><div class="cl-icons">${(v.icons || Object.keys(CL_ICON)).map((k) => `<button class="cl-icon${c.icon === k ? ' on' : ''}" data-seticon="${k}">${icon(k)}</button>`).join('')}</div>
+          <div class="input-row"><span class="cm-muted">Tag colour</span><input type="color" id="cl-recolor" value="${esc(c.color)}"></div>
+          <div class="input-row"><button class="btn btn-ghost danger" id="cl-disband">Disband clan</button></div>` : ''}
+        <div class="input-row"><button class="btn btn-ghost" id="cl-leave">Leave clan</button></div>
+        <p class="cm-muted">In game you can hide everyone's clan tags: Slime menu → Slime Nametags → Clan Tags.</p></div>
+      ${lead ? styleCard(c) : ''}</div>`;
+    $('#cl-leave').onclick = (e) => { if (confirm(lead && c.members.length > 1 ? 'Leave the clan? A moderator (or the next member) becomes leader.' : 'Leave the clan?')) act(e.target, async () => clan(await req('POST', '/api/clan/leave'))); };
+    const ms = $('#cl-motd-save');
+    if (ms) ms.onclick = (e) => act(e.target, async () => { clan(await req('POST', '/api/clan/edit', { motd: $('#cl-motd').value })); toast('Pinned', 'ok'); });
+    if (!lead) return;
+    $('#cl-desc-save').onclick = (e) => act(e.target, async () => { clan(await req('POST', '/api/clan/edit', { desc: $('#cl-desc').value })); toast('Saved', 'ok'); });
+    $$('[data-joinmode]', box).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/edit', { join: b.dataset.joinmode })))));
+    $$('[data-seticon]', box).forEach((b) => (b.onclick = () => act(b, async () => clan(await req('POST', '/api/clan/edit', { icon: b.dataset.seticon })))));
+    $('#cl-recolor').onchange = (e) => act(null, async () => clan(await req('POST', '/api/clan/edit', { color: e.target.value })));
+    $('#cl-disband').onclick = (e) => { if (confirm(`Disband ${c.name}? Everyone is taken out.`)) act(e.target, async () => clan(await req('POST', '/api/clan/disband'))); };
+    bindStyle(c);
   }
 
   // ---- Slime+: the clan tag styled like a nametag (same effects and motions as the Slime+ nametag, minus Chromatic)
@@ -151,13 +332,13 @@
   let styleDraft = null, tagFrame = 0;
   function styleCard(c) {
     const st = styleDraft = { color: 'gradient', motion: 'wave', c1: c.color, c2: '#3FA2FF', bold: true, speed: 1, ...(c.style || {}) };
-    if (!plusOn()) {
-      return `<div class="cm-card cl-style locked"><h4>Tag style <span class="cl-plus">Slime+</span></h4>
-        <p>With Slime+ your clan tag can glow, shimmer and move like a Slime+ nametag – rainbow, fire, gold, galaxy and more, with waves, bounces and other motions. Everyone in game sees it.</p>
+    if (!plusOn() && !(c.perks && c.perks.styleFree)) {
+      return `<div class="cm-card cl-style locked"><h4>Tag style <span class="cl-plus">Slime+ or level ${(c.perks && c.perks.styleLevel) || 10}</span></h4>
+        <p>With Slime+ your clan tag can glow, shimmer and move like a Slime+ nametag – rainbow, fire, gold, galaxy and more, with waves, bounces and other motions. Everyone in game sees it. Your clan gets it for free at level ${(c.perks && c.perks.styleLevel) || 10}.</p>
         ${c.style ? '<p class="cm-muted">Your saved style comes back once you have Slime+ again.</p>' : ''}</div>`;
     }
     const opt = (list, cur) => list.map(([id, n]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
-    return `<div class="cm-card cl-style"><h4>Tag style <span class="cl-plus">Slime+</span></h4>
+    return `<div class="cm-card cl-style"><h4>Tag style <span class="cl-plus">${plusOn() ? 'Slime+' : `Level ${c.perks.styleLevel} perk`}</span></h4>
       <div class="cl-style-prev"><span class="cl-anim" id="cl-prev"></span><b>${esc((state.profile && state.profile.name) || 'Steve')}</b></div>
       <div class="cm-form cl-style-form">
         <label>Effect<select class="input" id="cl-st-color">${opt(CL_COLORS(), st.color)}</select></label>
@@ -170,7 +351,7 @@
       <div class="input-row"><button class="btn btn-gold" id="cl-st-save">Save style</button>${c.style ? '<button class="btn btn-ghost" id="cl-st-reset">Plain tag</button>' : ''}</div></div>`;
   }
   function bindStyle(c) {
-    if (!plusOn()) return;
+    if (!plusOn() && !(c.perks && c.perks.styleFree)) return;
     const upd = () => {
       styleDraft = { color: $('#cl-st-color').value, motion: $('#cl-st-motion').value, c1: $('#cl-st-c1').value, c2: $('#cl-st-c2').value,
         bold: $('#cl-st-bold').checked, speed: Number($('#cl-st-speed').value) };

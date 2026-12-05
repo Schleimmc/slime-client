@@ -47,6 +47,11 @@ if (project.hasProperty('fixtest')) { vmArg "-Dslimeclient.uitest=true"; vmArg "
             if (project.hasProperty('worldtest')) { vmArg "-Dslimeclient.uitest=true"; vmArg "-Dslimeclient.worldtest=true" }
             if (project.hasProperty('gamestest')) { vmArg "-Dslimeclient.uitest=true"; vmArg "-Dslimeclient.gamestest=true" }
             if (project.hasProperty('deathtest')) { vmArg "-Dslimeclient.uitest=true"; vmArg "-Dslimeclient.deathtest=true" }
+            // 2.35: -Pclantest -Pslimeapi=http://127.0.0.1:8897 -Pslimetoken=<dev token> – the clan screen, chat lines in MC chat
+            if (project.hasProperty('clantest')) {
+                vmArg "-Dslimeclient.uitest=true"; vmArg "-Dslimeclient.clantest=true"; programArgs "--width", "1600", "--height", "900"
+                vmArg "-Dslimeclient.api=${project.findProperty('slimeapi')}"; vmArg "-Dslimeclient.token=${project.findProperty('slimetoken')}"
+            }
             // 2.18: -Prewardstest -Pslimeapi=http://127.0.0.1:8798 -Pslimetoken=<dev token> (a SLIME_DEV server)
             if (project.hasProperty('rewardstest')) {
                 vmArg "-Dslimeclient.uitest=true"; vmArg "-Dslimeclient.rewardstest=true"

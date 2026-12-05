@@ -1,6 +1,20 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.35.0",
+    "date": "5 Dec 2026",
+    "changes": [
+      "Clan Wars: every Monday two clans are picked to fight each other - most kills, wins, play time, Slimepoints, quests or Battle Pass XP",
+      "Clan leaders and moderators can challenge any clan to a Clan War and pick the category and how long it runs (1, 3 or 7 days)",
+      "Clan levels: your clan gets XP from play time, quests and wars - every level gives more Slimepoints for play time and more member slots",
+      "Playing together pays: +5 % Slimepoints for every clanmate in game at the same time",
+      "Every Monday a clan chest for every active member, and a pay-out for the leader and moderators per active member",
+      "Clan moderators, a clan chat (also in game with Y or Slime menu - More - Clan), a pinned message, a clan icon and description",
+      "Find a clan: browse all clans, join open ones or ask to join",
+      "Skin editor: Mirror mode (M) paints both sides at once, and a History with saved versions and every skin you wore"
+    ]
+  },
+  {
     "version": "2.34.1",
     "date": "3 Dec 2026",
     "changes": [

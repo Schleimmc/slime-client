@@ -446,6 +446,9 @@ const ROUTES = [
   'GET /api/invite', 'POST /api/invite/use',
   'GET /api/clan', 'POST /api/clan/create', 'POST /api/clan/invite', 'POST /api/clan/answer', 'POST /api/clan/leave', 'POST /api/clan/kick',
   'POST /api/clan/edit', 'POST /api/clan/disband', 'POST /api/clan/showtag', 'POST /api/clan/style',
+  // 2.35: roles, chat, join requests, the clan browser, Clan Wars
+  'GET /api/clans', 'POST /api/clan/join', 'POST /api/clan/join/cancel', 'POST /api/clan/requests', 'POST /api/clan/role',
+  'GET /api/clan/chat', 'POST /api/clan/chat', 'POST /api/clan/chat/delete', 'POST /api/clan/war/request', 'POST /api/clan/war/answer', 'POST /api/clan/war/cancel',
   // 2.29.1: owner clan moderation (ban a clan's name + tag, own blocked words)
   'GET /api/admin/clans', 'POST /api/admin/clans/ban', 'POST /api/admin/clans/words',
   'GET /api/tournaments', 'POST /api/tournaments/join', 'POST /api/admin/tournament', 'POST /api/admin/tournament/status',
