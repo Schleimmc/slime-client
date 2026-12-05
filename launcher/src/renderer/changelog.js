@@ -1,6 +1,17 @@
 // Generated from tools/changelog.json by tools/gen-changelog.py – edit that file.
 window.SLIME_CHANGELOG = [
   {
+    "version": "2.36.0",
+    "date": "5 Dec 2026",
+    "changes": [
+      "Interactive backgrounds (Slime+): 9 new launcher backgrounds that move with the music playing on your PC - and float gently when it is quiet",
+      "Cover Beat, Vinyl and Cover Shatter show the cover of the song playing on Spotify (or any player) - pounding, spinning and bursting to the beat",
+      "Bass Orb, Neon Equalizer, Sound Wave, Beat Burst, Slime Galaxy and Stage Lights react to bass, beat and tempo",
+      "Works with quiet music and any audio setup (headsets, Voicemeeter) - the sound is only listened to in the launcher, never recorded or sent",
+      "Find them in Settings - Background; the Slime+ tour shows them too"
+    ]
+  },
+  {
     "version": "2.35.0",
     "date": "5 Dec 2026",
     "changes": [

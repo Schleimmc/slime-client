@@ -67,6 +67,14 @@ ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:maximize', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
 ipcMain.on('win:close', () => win.close());
 
+// 2.36: the song playing now (title, artist, cover) for the Interactive background "Cover Beat"
+const nowPlaying = require('./nowplaying');
+ipcMain.on('np:watch', (_e, on) => (on ? nowPlaying.start((t) => send('np:track', t)) : nowPlaying.stop()));
+// 2.36: the sound your PC plays (spectrum + wave only) for the Interactive backgrounds
+const loopback = require('./loopback');
+ipcMain.on('loop:watch', (_e, on) => (on ? loopback.start((f) => send('loop:frame', f)) : loopback.stop()));
+app.on('will-quit', () => { nowPlaying.stop(); loopback.stop(); });
+
 // ---------------------------------------------------------------- account
 ipcMain.handle('auth:restore', () => auth.restore());
 ipcMain.handle('auth:login', () => auth.login());

@@ -279,6 +279,9 @@
     { title: 'Profile card styles', text: 'Aurora, Sparkle, the animations, animated borders and all themes – unlocked. Make your card shine.',
       show: async () => { if (window.P && P.showUnlockStars) P.showUnlockStars(true); go('profile'); const el = await waitFor('#pe-anims .pe-chip'); if (el) { el.closest('.pe-sec').scrollIntoView({ block: 'center' }); await wait(300); } },
       target: () => { const a = q('#pe-anims'); return a && a.closest('.pe-sec'); }, run: burstStars },
+    { title: 'Interactive backgrounds', text: 'New for Slime+: launcher backgrounds that move with your music – your Spotify cover pounding to the beat, a spinning vinyl, an equalizer and more. Pick one in Settings → Background.', icon: '♪',
+      show: async () => { go('settings'); const el = await waitFor('#bg-interactive'); if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); await wait(500); } },
+      target: () => q('#bg-interactive') },
     { title: 'You are all set ★', text: 'Enjoy Slime+! Every perk is listed again in Shop → Slime+.', icon: '★', last: true },
   ];
 

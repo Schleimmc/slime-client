@@ -14,6 +14,14 @@ contextBridge.exposeInMainWorld('slime', {
     close: () => ipcRenderer.send('win:close'),
     onState: on('win:state'),
   },
+  nowPlaying: {
+    watch: (on) => ipcRenderer.send('np:watch', Boolean(on)),
+    onTrack: on('np:track'),
+  },
+  pcSound: {
+    watch: (on) => ipcRenderer.send('loop:watch', Boolean(on)),
+    onFrame: on('loop:frame'),
+  },
   auth: {
     restore: () => invoke('auth:restore'),
     login: () => invoke('auth:login'),
